@@ -360,6 +360,20 @@ def update_token(token_id, label=None, node_filter=None, region_filter=None, exp
         conn.execute(f"UPDATE tokens SET {', '.join(sets)} WHERE id=?", vals)
 
 
+
+def rotate_token(token_id):
+    new_tok = secrets.token_urlsafe(24)
+    with get_db() as conn:
+        cur = conn.execute(
+            """UPDATE tokens SET token=?, last_access=NULL, access_count=0,
+               last_ip='', last_ua='' WHERE id=?""",
+            (new_tok, token_id),
+        )
+        if cur.rowcount == 0:
+            return None
+        conn.execute("DELETE FROM token_ips WHERE token_id=?", (token_id,))
+    return new_tok
+
 def delete_token(token_id):
     with get_db() as conn:
         conn.execute("DELETE FROM tokens WHERE id=?", (token_id,))

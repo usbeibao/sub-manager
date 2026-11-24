@@ -77,3 +77,11 @@ def toggle_token(token_id):
 def delete_token(token_id):
     models.delete_token(token_id)
     return jsonify({"ok": True})
+
+@bp.post("/api/admin/tokens/<int:token_id>/rotate")
+@admin_required
+def rotate_token_api(token_id):
+    new_tok = models.rotate_token(token_id)
+    if not new_tok:
+        return jsonify({"error": "token 不存在"}), 404
+    return jsonify({"ok": True, "token": new_tok})

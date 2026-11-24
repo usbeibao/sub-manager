@@ -261,7 +261,7 @@
   .token-table thead tr,
   .token-table tbody tr{
     display:grid !important;
-    grid-template-columns: 40px 140px minmax(420px, 1fr) 120px 220px !important;
+    grid-template-columns: 40px 140px minmax(360px, 1fr) 115px 270px !important;
     align-items:center !important;
     width:100% !important;
     box-sizing:border-box !important;
@@ -493,7 +493,8 @@
               <span v-if="t.region_filter&&t.region_filter.length" class="badge" style="margin-left:4px">{{t.region_filter.join(',')}}</span>
             </td>
             <td>
-              <span class="copy" @click="copySub(t)">复制订阅 ▾</span>
+              <span class="copy" style="color:var(--accent);font-weight:600" @click="copyText(guideUrl(t))" title="复制一键导入向导页发给朋友">🎁 交付页</span>
+              <span class="copy" style="margin-left:8px" @click="copySub(t)">各端链接 ▾</span>
               <span class="muted" style="margin-left:8px;font-size:10px">{{subBase}}/sub/{{t.token.slice(0,8)}}…</span>
             </td>
             <td class="muted">
@@ -501,6 +502,7 @@
               <span v-if="t.access_count" class="copy" style="font-size:10px;margin-left:4px" @click="showAccess(t)">详情</span>
             </td>
             <td class="row" style="justify-content:flex-end">
+              <button class="sm" @click="rotateToken(t)" title="更换随机订阅后缀，旧链接立即作废">重置</button>
               <button class="sm" @click="toggleToken(t)">{{t.enabled?'禁用':'启用'}}</button>
               <button class="sm" @click="openToken(t)">编辑</button>
               <button class="sm danger" @click="delToken(t)">删除</button>
@@ -732,6 +734,18 @@
   <div v-if="copyModal" class="modal-bg" @click.self="copyModal=null">
     <div class="modal" style="width:min(620px,94vw)">
       <h2>订阅链接 — {{copyModal.label||'(无备注)'}}</h2>
+
+      <div style="margin:12px 0;padding:12px;border:1px solid var(--accent);border-radius:8px;background:var(--hover)">
+        <div class="between" style="margin-bottom:6px">
+          <span style="font-size:12px;font-weight:700;color:var(--accent)">🎁 朋友一键交付页 <span class="muted" style="font-weight:400;font-size:11px">(发这一条就够，自动识别苹果/安卓/电脑并引导导入)</span></span>
+          <div class="row">
+            <a class="sm" :href="guideUrl(copyModal)" target="_blank" style="border:1px solid var(--border);padding:3px 8px;border-radius:6px;background:var(--border2);color:var(--fg);font-size:11px">打开预览 ↗</a>
+            <button class="sm" @click="showQr(guideUrl(copyModal), (copyModal.label||'订阅')+' 交付页')">二维码</button>
+            <button class="primary sm" @click="copyText(guideUrl(copyModal))">复制交付页</button>
+          </div>
+        </div>
+        <div class="sublink">{{guideUrl(copyModal)}}</div>
+      </div>
 
       <!-- 📋 配置文件区 -->
       <div style="margin:12px 0 6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;border-bottom:1px solid var(--border2);padding-bottom:6px">

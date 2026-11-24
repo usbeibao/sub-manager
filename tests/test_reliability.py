@@ -217,6 +217,44 @@ class BackendTests(unittest.TestCase):
         self.assertNotIn('port: 443', sub_txt)
 
 
+
+    def test_p1_guide_page_ext_routes_and_token_rotate(self):
+        models.create_node(node('jp-1', 'k1', 443))
+        tok_str = models.create_token(label='国内朋友A', region_filter=['jp'])
+        # 1. 显式访问 /guide 返回 HTML 且不增加 access_count
+        r_guide = self.client.get(f'/sub/{tok_str}/guide')
+        self.assertEqual(r_guide.status_code, 200)
+        self.assertIn('text/html', r_guide.content_type)
+        self.assertIn('国内朋友A', r_guide.data.decode())
+        self.assertEqual(models.get_token(tok_str)['access_count'], 0)
+        # 2. 纯浏览器访问 /sub/<token> 自动展示引导页且不计入客户端拉取
+        browser_hdr = {'Accept': 'text/html,application/xhtml+xml', 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'}
+        r_auto = self.client.get(f'/sub/{tok_str}', headers=browser_hdr)
+        self.assertEqual(r_auto.status_code, 200)
+        self.assertIn('Shadowrocket', r_auto.data.decode())
+        self.assertEqual(models.get_token(tok_str)['access_count'], 0)
+        # 3. 代理客户端哪怕带 text/html 或访问后缀路由，必须拿到纯配置且正常计数
+        clash_hdr = {'Accept': 'text/html,*/*', 'User-Agent': 'ClashVerge/2.0 Mozilla/5.0'}
+        r_clash = self.client.get(f'/sub/{tok_str}', headers=clash_hdr)
+        self.assertIn('proxies:', r_clash.data.decode())
+        self.assertEqual(models.get_token(tok_str)['access_count'], 1)
+        for ext in ('clash.yaml', 'stash.yaml', 'loon.lcf', 'quanx.conf', 'shadowrocket.conf', 'nodes.txt'):
+            rext = self.client.get(f'/sub/{tok_str}/{ext}')
+            self.assertEqual(rext.status_code, 200, ext)
+            self.assertIn('text/plain', rext.content_type)
+        # 4. Token 轮换后旧链接立刻 404，新链接保留筛选条件且计数清零
+        tok_obj = models.get_token(tok_str)
+        rot = self.client.post(f"/api/admin/tokens/{tok_obj['id']}/rotate")
+        self.assertEqual(rot.status_code, 200)
+        new_str = rot.json['token']
+        self.assertNotEqual(new_str, tok_str)
+        self.assertEqual(self.client.get(f'/sub/{tok_str}').status_code, 404)
+        self.assertEqual(self.client.get(f'/sub/{tok_str}/guide').status_code, 404)
+        self.assertEqual(self.client.get(f'/sub/{new_str}/guide').status_code, 200)
+        new_obj = models.get_token(new_str)
+        self.assertEqual((new_obj['label'], new_obj['region_filter'], new_obj['access_count']), ('国内朋友A', ['jp'], 0))
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

@@ -9,6 +9,7 @@ import os
 from flask import Blueprint, request, Response, jsonify
 
 import models
+from guide_page import is_browser_guide_request, render_guide_html
 from generators import base64_uri, clash, loon, quanx, common, shadowrocket
 
 bp = Blueprint("sub", __name__)
@@ -92,13 +93,51 @@ def resolve_nodes(tok, include_override=None, exclude_override=None):
 CONTENT_TYPE = "text/plain; charset=utf-8"
 
 
+EXT_TARGET_MAP = {
+    "clash.yaml": "clash",
+    "clash-classic.yaml": "clash-classic",
+    "stash.yaml": "stash",
+    "loon.lcf": "loon",
+    "quanx.conf": "quanx",
+    "shadowrocket.conf": "shadowrocket-conf",
+    "nodes.txt": "shadowrocket",
+}
+
+
+def _serve_guide(tok, status):
+    if status not in ("ok", "expired"):
+        return Response("subscription not found", status=404)
+    nodes = resolve_nodes(tok) if status == "ok" else []
+    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "loon", "quanx", "shadowrocket", "v2ray")}
+    html_body = render_guide_html(request.url_root, tok, status, counts)
+    return Response(html_body, content_type="text/html; charset=utf-8")
+
+
+@bp.get("/sub/<token>/guide")
+def subscribe_guide(token):
+    tok = models.get_token(token)
+    return _serve_guide(tok, models.token_status(tok))
+
+
+@bp.get("/sub/<token>/<ext_name>")
+def subscribe_with_ext(token, ext_name):
+    if ext_name == "info":
+        return sub_info(token)
+    mapped = EXT_TARGET_MAP.get(ext_name.lower())
+    if not mapped:
+        return Response("subscription not found", status=404)
+    return subscribe(token, forced_target=mapped)
+
+
 @bp.get("/sub/<token>")
-def subscribe(token):
+def subscribe(token, forced_target=None):
     tok = models.get_token(token)
     status = models.token_status(tok)
+    if forced_target is None and is_browser_guide_request(request):
+        return _serve_guide(tok, status)
     if status == "expired":
         # 过期: 返回一个含提示的最小订阅 (而非404), 让朋友知道是过期需续期
-        target = normalize_target(request.args.get("target") or detect_target(request.headers.get("User-Agent")))
+        target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
         hint = [dict(common.PLACEHOLDER_NODE)]
         hint[0]["name"] = "订阅已过期-请联系管理员续期"
         body = build_subscription_raw(hint, target)
@@ -111,7 +150,7 @@ def subscribe(token):
     client_ip = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
                  or request.remote_addr or "")
     models.touch_token(token, ip=client_ip, ua=request.headers.get("User-Agent", ""))
-    target = normalize_target(request.args.get("target") or detect_target(request.headers.get("User-Agent")))
+    target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
     inc = request.args.get("include") if "include" in request.args else None
     exc = request.args.get("exclude") if "exclude" in request.args else None
     nodes = resolve_nodes(tok, inc, exc)
