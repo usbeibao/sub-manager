@@ -531,9 +531,7 @@
         </div>
         <div><label>地区</label>
           <select v-model="nodeForm.region">
-            <option value="jp">日本</option><option value="hk">香港</option><option value="us">美国</option>
-            <option value="sg">新加坡</option><option value="kr">韩国</option><option value="au">澳大利亚</option>
-            <option value="nz">新西兰</option><option value="tw">台湾</option><option value="other">其他</option>
+            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
           </select>
         </div>
         <div><label>启用</label>

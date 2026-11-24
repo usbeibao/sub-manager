@@ -39,6 +39,7 @@ proxy-groups:
     type: select
     proxies:
       - 🚀 自动选择
+      - 🌐 手动选节点
       - 🇭🇰 香港
       - 🇯🇵 日本
       - 🇸🇬 新加坡
@@ -46,6 +47,9 @@ proxy-groups:
       - 🇰🇷 韩国
       - 🇺🇸 美国
       - 🇦🇺 澳洲
+      - 🇳🇿 新西兰
+      - 🇬🇧 英国
+      - 🇩🇪 德国
       - DIRECT
 
   - name: 🚀 自动选择
@@ -104,6 +108,32 @@ proxy-groups:
     include-all: true
     filter: "(?i)(澳大利亚|澳洲|au|australia)"
 
+  - name: 🌐 手动选节点
+    type: select
+    include-all: true
+    filter: "^(?!.*(无可用节点|过期)).*$"
+
+  - name: 🇳🇿 新西兰
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    include-all: true
+    filter: "(?i)(新西兰|nz|zealand)"
+
+  - name: 🇬🇧 英国
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    include-all: true
+    filter: "(?i)(英国|伦敦|uk|kingdom|britain)"
+
+  - name: 🇩🇪 德国
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    include-all: true
+    filter: "(?i)(德国|法兰克福|de|germany)"
+
   - name: 📲 电报消息
     type: select
     proxies:
@@ -115,6 +145,9 @@ proxy-groups:
       - 🇰🇷 韩国
       - 🇺🇸 美国
       - 🇦🇺 澳洲
+      - 🇳🇿 新西兰
+      - 🇬🇧 英国
+      - 🇩🇪 德国
       - DIRECT
 
   - name: 💬 Ai平台
@@ -138,6 +171,9 @@ proxy-groups:
       - 🇰🇷 韩国
       - 🇺🇸 美国
       - 🇦🇺 澳洲
+      - 🇳🇿 新西兰
+      - 🇬🇧 英国
+      - 🇩🇪 德国
       - DIRECT
 
   - name: 🎥 奈飞视频
@@ -177,6 +213,9 @@ proxy-groups:
       - 🇰🇷 韩国
       - 🇺🇸 美国
       - 🇦🇺 澳洲
+      - 🇳🇿 新西兰
+      - 🇬🇧 英国
+      - 🇩🇪 德国
       - DIRECT
 
   - name: 🌏 国内媒体
@@ -269,6 +308,9 @@ proxy-groups:
       - 🇰🇷 韩国
       - 🇺🇸 美国
       - 🇦🇺 澳洲
+      - 🇳🇿 新西兰
+      - 🇬🇧 英国
+      - 🇩🇪 德国
 
 rule-providers:
   reject:

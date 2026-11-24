@@ -323,6 +323,21 @@ class BackendTests(unittest.TestCase):
         self.assertIn('install -m 755', reality_sh)
 
 
+
+    def test_p4_single_minor_region_and_manual_group(self):
+        from generators import node_validator
+        models.create_node(dict(name='de-node', source_key='kde', type='reality', server='192.0.2.55', port=443, region='de', params=dict(uuid='u1', pbk='a'*43, sni='example.com')))
+        models.create_node(dict(name='it-node', source_key='kit', type='reality', server='192.0.2.56', port=443, region='other', params=dict(uuid='u2', pbk='a'*43, sni='example.com')))
+        tok_de = models.create_token(label='iris', region_filter=['de'])
+        for tgt in ('clash', 'clash-classic', 'stash', 'loon', 'quanx', 'singbox'):
+            r = self.client.get(f'/sub/{tok_de}?target={tgt}')
+            self.assertEqual(r.status_code, 200, tgt)
+            body = r.data.decode()
+            self.assertIn('德国', body, f'{tgt} 未包含德国节点或分组')
+            if tgt in ('clash', 'clash-classic', 'stash'):
+                self.assertEqual(node_validator.check_clash_config(body), [], tgt)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

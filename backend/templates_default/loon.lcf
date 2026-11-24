@@ -37,9 +37,9 @@ bypass-tun = 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/
 澳洲节点 = NameRegex, FilterKey = "(?i)(🇦🇺|澳大利亚|澳洲|悉尼|\b(AU|Australia)\b)"
 
 [Proxy Group]
-节点选择 = select, 自动选择, 兜底后备, 香港时延优选, 日本时延优选, 新国时延优选, 台湾时延优选, 韩国时延优选, 美国时延优选, 澳洲时延优选, 全球手动, DIRECT
+节点选择 = select, 自动选择, 全球手动, 兜底后备, 香港时延优选, 日本时延优选, 新国时延优选, 台湾时延优选, 韩国时延优选, 美国时延优选, 澳洲时延优选, 新西兰优选, 英国时延优选, 德国时延优选, DIRECT
 自动选择 = url-test, 全球节点, url = http://www.gstatic.com/generate_204, interval = 300, tolerance = 50
-兜底后备 = fallback, 香港时延优选, 日本时延优选, 新国时延优选, 台湾时延优选, 美国时延优选, 澳洲时延优选, 韩国时延优选, 全球节点, url = http://www.gstatic.com/generate_204, interval = 120, max-timeout = 3000
+兜底后备 = fallback, 香港时延优选, 日本时延优选, 新国时延优选, 台湾时延优选, 美国时延优选, 澳洲时延优选, 新西兰优选, 英国时延优选, 德国时延优选, 韩国时延优选, 全球节点, url = http://www.gstatic.com/generate_204, interval = 120, max-timeout = 3000
 香港时延优选 = url-test, 香港节点, interval = 300, tolerance = 50
 台湾时延优选 = url-test, 台湾节点, interval = 300, tolerance = 50
 日本时延优选 = url-test, 日本节点, interval = 300, tolerance = 50
@@ -47,6 +47,9 @@ bypass-tun = 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/
 韩国时延优选 = url-test, 韩国节点, interval = 300, tolerance = 50
 美国时延优选 = url-test, 美国节点, interval = 300, tolerance = 50
 澳洲时延优选 = url-test, 澳洲节点, interval = 300, tolerance = 50
+新西兰优选 = url-test, 新西兰节点, interval = 300, tolerance = 50
+英国时延优选 = url-test, 英国节点, interval = 300, tolerance = 50
+德国时延优选 = url-test, 德国节点, interval = 300, tolerance = 50
 AI平台 = select, 节点选择, 日本时延优选, 美国时延优选, 新国时延优选, 台湾时延优选, 兜底后备
 流媒体 = select, 节点选择, 兜底后备, 香港时延优选, 台湾时延优选, 日本时延优选, 新国时延优选, 美国时延优选, 澳洲时延优选
 全球手动 = select, 全球节点
