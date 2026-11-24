@@ -351,6 +351,9 @@ class BackendTests(unittest.TestCase):
         r = self.client.get('/')
         self.assertEqual(r.status_code, 200)
         self.assertIn('星枢 · Sub-Manager', r.data.decode())
+        self.assertEqual(r.headers.get('Cache-Control'), 'no-cache')
+        for lock_kw in ('[v-cloak]', 'id="app" v-cloak', 'sm_authed', '!isAdmin && !authChecking'):
+            self.assertIn(lock_kw, fe)
 
 
 class ScriptTests(unittest.TestCase):

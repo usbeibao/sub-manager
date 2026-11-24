@@ -126,7 +126,9 @@ def create_app():
     # ---- 前端静态文件 (Vue 打包后放 /app/static) ----
     @app.get("/")
     def index():
-        return send_from_directory(app.static_folder, "index.html")
+        resp = send_from_directory(app.static_folder, "index.html")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     @app.errorhandler(413)
     def request_entity_too_large(e):
@@ -138,7 +140,9 @@ def create_app():
         if request.path.startswith("/api") or request.path.startswith("/sub"):
             return jsonify({"error": "not found"}), 404
         try:
-            return send_from_directory(app.static_folder, "index.html")
+            resp = send_from_directory(app.static_folder, "index.html")
+            resp.headers["Cache-Control"] = "no-cache"
+            return resp
         except Exception:
             return jsonify({"error": "not found"}), 404
 

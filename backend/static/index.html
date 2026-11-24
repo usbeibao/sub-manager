@@ -106,6 +106,16 @@
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  [v-cloak] { display: none !important; }
+  .skel-list { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
+  .skel {
+    height: 44px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, var(--border2) 25%, var(--hover) 50%, var(--border2) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
   html { -webkit-text-size-adjust: 100%; }
   body {
     background-color: var(--bg);
@@ -792,9 +802,9 @@
 </style>
 </head>
 <body>
-<div id="app">
-  <!-- 未登录视图 -->
-  <div v-if="!isAdmin" class="login-wrap">
+<div id="app" v-cloak>
+  <!-- 未登录视图 (仅在鉴权确认未登录时展示，根治刷新闪屏) -->
+  <div v-if="!isAdmin && !authChecking" class="login-wrap">
     <div class="login-box panel">
       <div class="between" style="margin-bottom:20px">
         <div class="brand">
@@ -820,7 +830,7 @@
   </div>
 
   <!-- 已登录控制台 -->
-  <template v-else>
+  <template v-else-if="isAdmin">
     <header class="site-header">
       <div class="header-inner">
         <div class="brand">
@@ -937,7 +947,10 @@
           </select>
         </div>
 
-        <div v-if="!filteredNodes.length" class="muted" style="text-align:center;padding:28px 12px">
+        <div v-if="bootLoading && !nodes.length" class="skel-list">
+          <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+        </div>
+        <div v-else-if="!filteredNodes.length" class="muted" style="text-align:center;padding:28px 12px">
           {{searchQuery ? '没有匹配筛选条件的节点' : '暂无节点，点击右上角新增或通过节点机脚本自动推送'}}
         </div>
 
@@ -1050,7 +1063,8 @@
                 </div>
               </td>
             </tr>
-            <tr v-if="!tokens.length"><td colspan="5" class="muted" style="text-align:center;padding:24px">暂无订阅令牌，点击右上角「+ 新建令牌」创建</td></tr>
+            <tr v-if="bootLoading && !tokens.length"><td colspan="5"><div class="skel"></div></td></tr>
+            <tr v-else-if="!tokens.length"><td colspan="5" class="muted" style="text-align:center;padding:24px">暂无订阅令牌，点击右上角「+ 新建令牌」创建</td></tr>
           </tbody>
         </table>
       </section>
@@ -1467,8 +1481,10 @@ createApp({
   data(){
     let savedTheme = localStorage.getItem('sm_theme') || localStorage.getItem('theme') || 'system';
     if(savedTheme === 'auto') savedTheme = 'system';
+    let hasAuthHint = false;
+    try { hasAuthHint = localStorage.getItem('sm_authed') === '1'; } catch(e){}
     return {
-      isAdmin:false, loginPw:'', loginErr:'',
+      isAdmin:hasAuthHint, authChecking:!hasAuthHint, bootLoading:true, loginPw:'', loginErr:'',
       nodes:[], tokens:[], pushToken:'',
       searchQuery:'',
       nodeModal:null, nodeForm:{}, nodeErr:'', nodeParamsStr:'',
@@ -1637,7 +1653,7 @@ createApp({
       opts.headers={'Content-Type':'application/json',...(opts.headers||{})};
       opts.credentials='include';
       const r=await fetch(url,opts);
-      if(r.status===401){ this.isAdmin=false; }
+      if(r.status===401){ this.isAdmin=false; this.authChecking=false; try{localStorage.removeItem('sm_authed');}catch(e){} }
       const ct=r.headers.get('content-type')||'';
       const body=ct.includes('json')?await r.json():await r.text();
       if(!r.ok) throw (body.error||body||'请求失败');
@@ -1646,19 +1662,49 @@ createApp({
     showToast(m,err){ this.toast=m; this.toastErr=!!err; setTimeout(()=>this.toast='',2000); },
     regionName(r){ const n=(this.regionOpts.find(o=>o.v===r)||{}).n || r; return (this.flags[r]||'')+' '+n; },
     async checkMe(){
-      try{ const m=await this.api('/api/me'); this.isAdmin=m.is_admin; if(m.is_admin) this.loadAll(); }catch(e){}
+      const hinted = this.isAdmin;
+      if(hinted){ this.loadAll(); }
+      try{
+        const m = await this.api('/api/me');
+        this.isAdmin = !!m.is_admin;
+        if(m.is_admin){
+          try{ localStorage.setItem('sm_authed','1'); }catch(e){}
+          if(!hinted) this.loadAll();
+        }else{
+          try{ localStorage.removeItem('sm_authed'); }catch(e){}
+          this.bootLoading = false;
+        }
+      }catch(e){
+        this.isAdmin = false;
+        try{ localStorage.removeItem('sm_authed'); }catch(err){}
+        this.bootLoading = false;
+      }finally{
+        this.authChecking = false;
+      }
     },
     async login(){
       this.loginErr='';
       try{
         await this.api('/api/login',{method:'POST',body:JSON.stringify({password:this.loginPw})});
-        this.isAdmin=true; this.loginPw=''; this.loadAll();
+        try{ localStorage.setItem('sm_authed','1'); }catch(e){}
+        this.isAdmin=true; this.authChecking=false; this.loginPw='';
+        this.bootLoading=true;
+        this.loadAll();
       }catch(e){ this.loginErr=String(e); }
     },
-    async logout(){ await this.api('/api/logout',{method:'POST'}); this.isAdmin=false; },
+    async logout(){
+      try{ localStorage.removeItem('sm_authed'); }catch(e){}
+      this.isAdmin=false; this.authChecking=false;
+      try{ await this.api('/api/logout',{method:'POST'}); }catch(e){}
+    },
     async loadAll(){
-      try{ await Promise.all([this.loadNodes(), this.loadTokens(), this.loadPushToken()]); }
-      catch(e){ this.showToast(String(e), true); }
+      try{
+        await Promise.all([this.loadNodes(), this.loadTokens(), this.loadPushToken()]);
+      }catch(e){
+        if(this.isAdmin) this.showToast(String(e), true);
+      }finally{
+        this.bootLoading = false;
+      }
     },
     async loadNodes(){ this.nodes=await this.api('/api/admin/nodes'); },
     async loadTokens(){ this.tokens=await this.api('/api/admin/tokens'); },
