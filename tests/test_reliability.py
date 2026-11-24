@@ -338,6 +338,21 @@ class BackendTests(unittest.TestCase):
                 self.assertEqual(node_validator.check_clash_config(body), [], tgt)
 
 
+
+    def test_p5_cinema_glass_ui_and_mobile_rules(self):
+        fe = (ROOT / 'frontend/index.html').read_text(encoding='utf-8')
+        st = (ROOT / 'backend/static/index.html').read_text(encoding='utf-8')
+        self.assertEqual(fe, st)
+        # 验证首帧主题锁、4 套主题色、iOS 16px 防缩放、安全区避让与零 hide-sm 阉割
+        for marker in ('id="sm-early-theme"', 'data-accent="ocean"', 'font-size: 16px', 'safe-area-inset-bottom'):
+            self.assertIn(marker, fe)
+        self.assertNotIn('hide-sm', fe)
+        # 验证首页 HTTP 200 正常下发新版静态页
+        r = self.client.get('/')
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('星枢 · Sub-Manager', r.data.decode())
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

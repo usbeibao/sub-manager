@@ -2,526 +2,1069 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#2f9e6e">
-<title>订阅管理</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='6' cy='16' r='3.2' fill='%232f9e6e'/%3E%3Ccircle cx='25' cy='7' r='2.6' fill='%231f6feb'/%3E%3Ccircle cx='25' cy='16' r='2.6' fill='%231f6feb'/%3E%3Ccircle cx='25' cy='25' r='2.6' fill='%231f6feb'/%3E%3Cpath d='M8.5 15L22.5 7.5M9 16h13M8.5 17L22.5 24.5' stroke='%232f9e6e' stroke-width='1.6' fill='none' opacity='.7'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#090d16">
+<title>星枢 · Sub-Manager</title>
+<script id="sm-early-theme">
+(function(){
+  try {
+    var t = localStorage.getItem('sm_theme') || localStorage.getItem('theme') || 'system';
+    if (t === 'auto') t = 'system';
+    var d = document.documentElement;
+    if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t);
+    var a = localStorage.getItem('sm_accent') || 'emerald';
+    d.setAttribute('data-accent', a);
+  } catch (e) {}
+})();
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23161d2e'/%3E%3Cstop offset='100%25' stop-color='%23090d16'/%3E%3C/linearGradient%3E%3ClinearGradient id='ac' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2310b981'/%3E%3Cstop offset='100%25' stop-color='%230ea5e9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23bg)'/%3E%3Cpath d='M18 32L42 18v28L18 32z' fill='none' stroke='url(%23ac)' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='18' cy='32' r='4.5' fill='%2310b981'/%3E%3Ccircle cx='42' cy='18' r='4' fill='%230ea5e9'/%3E%3Ccircle cx='42' cy='46' r='4' fill='%230ea5e9'/%3E%3Cpath d='M49 11l1.6 3.9L54.5 16.5l-3.9 1.6L49 22l-1.6-3.9-3.9-1.6 3.9-1.6z' fill='%23ffffff'/%3E%3C/svg%3E">
 <script src="vendor/vue.global.prod.js"></script>
 <script src="vendor/qrcode.js"></script>
 <style>
-  :root{
-    --bg:#0d1117; --panel:#161b22; --border:#30363d; --border2:#21262d;
-    --fg:#e6edf3; --muted:#8b949e; --accent:#2f9e6e; --accent2:#1f6feb;
-    --danger:#da3633; --warn:#d29922; --mono:'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
-    --hover:rgba(255,255,255,.02); --shadow:rgba(0,0,0,.4);
+  :root {
+    --bg: #090d16;
+    --bg-elev: #0f1626;
+    --panel: rgba(20, 27, 45, 0.76);
+    --panel-solid: #141b2d;
+    --border: rgba(148, 163, 184, 0.16);
+    --border2: rgba(148, 163, 184, 0.09);
+    --fg: #eef2ff;
+    --muted: #8b9bb4;
+    --danger: #ef4444;
+    --danger-bg: rgba(239, 68, 68, 0.12);
+    --warn: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.14);
+    --hover: rgba(255, 255, 255, 0.04);
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    --accent: #10b981;
+    --accent2: #0ea5e9;
+    --accent-soft: rgba(16, 185, 129, 0.14);
+    --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 55%, #0ea5e9 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(16, 185, 129, 0.18), rgba(14, 165, 233, 0.06) 55%, transparent 100%);
   }
-  :root[data-theme="light"]{
-    --bg:#f6f8fa; --panel:#ffffff; --border:#d0d7de; --border2:#eaeef2;
-    --fg:#1f2328; --muted:#656d76; --accent:#1a7f4b; --accent2:#0969da;
-    --danger:#cf222e; --warn:#9a6700;
-    --hover:rgba(0,0,0,.025); --shadow:rgba(140,149,159,.2);
+
+  :root[data-accent="ocean"] {
+    --accent: #3b82f6;
+    --accent2: #8b5cf6;
+    --accent-soft: rgba(59, 130, 246, 0.15);
+    --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #8b5cf6 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(59, 130, 246, 0.22), rgba(139, 92, 246, 0.08) 55%, transparent 100%);
   }
-  @media (prefers-color-scheme: light){
-    :root:not([data-theme="dark"]):not([data-theme="light"]){
-      --bg:#f6f8fa; --panel:#ffffff; --border:#d0d7de; --border2:#eaeef2;
-      --fg:#1f2328; --muted:#656d76; --accent:#1a7f4b; --accent2:#0969da;
-      --danger:#cf222e; --warn:#9a6700;
-      --hover:rgba(0,0,0,.025); --shadow:rgba(140,149,159,.2);
+
+  :root[data-accent="amber"] {
+    --accent: #f59e0b;
+    --accent2: #ea580c;
+    --accent-soft: rgba(245, 158, 11, 0.15);
+    --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 55%, #ea580c 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(245, 158, 11, 0.20), rgba(234, 88, 12, 0.07) 55%, transparent 100%);
+  }
+
+  :root[data-accent="neon"] {
+    --accent: #ec4899;
+    --accent2: #8b5cf6;
+    --accent-soft: rgba(236, 72, 153, 0.15);
+    --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 50%, #8b5cf6 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(236, 72, 153, 0.20), rgba(139, 92, 246, 0.08) 55%, transparent 100%);
+  }
+
+  :root[data-theme="light"] {
+    --bg: #f4f7fb;
+    --bg-elev: #ffffff;
+    --panel: rgba(255, 255, 255, 0.86);
+    --panel-solid: #ffffff;
+    --border: rgba(15, 23, 42, 0.11);
+    --border2: rgba(15, 23, 42, 0.06);
+    --fg: #0f172a;
+    --muted: #64748b;
+    --danger: #dc2626;
+    --danger-bg: rgba(220, 38, 38, 0.09);
+    --warn: #d97706;
+    --warn-bg: rgba(217, 119, 6, 0.11);
+    --hover: rgba(15, 23, 42, 0.035);
+    --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]):not([data-theme="light"]) {
+      --bg: #f4f7fb;
+      --bg-elev: #ffffff;
+      --panel: rgba(255, 255, 255, 0.86);
+      --panel-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.11);
+      --border2: rgba(15, 23, 42, 0.06);
+      --fg: #0f172a;
+      --muted: #64748b;
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.09);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.11);
+      --hover: rgba(15, 23, 42, 0.035);
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
     }
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:13px;line-height:1.5;
-    transition:background .25s,color .25s}
-  #app{max-width:1280px;margin:0 auto;padding:24px 16px}
-  a{color:var(--accent2);text-decoration:none}
-  h1{font-size:18px;font-weight:600;letter-spacing:-0.5px}
-  h2{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;font-weight:600}
-  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .between{display:flex;justify-content:space-between;align-items:center}
-  .panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:18px;margin-bottom:18px;
-    transition:background .25s,border-color .25s}
-  button{font-family:var(--mono);font-size:12px;cursor:pointer;border:1px solid var(--border);
-    background:var(--border2);color:var(--fg);padding:6px 12px;border-radius:6px;transition:.15s}
-  button:hover{border-color:var(--accent);transform:translateY(-1px)}
-  button:active{transform:translateY(0)}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.primary:hover{filter:brightness(1.1)}
-  button.danger{color:var(--danger);border-color:transparent}
-  button.danger:hover{border-color:var(--danger)}
-  button.sm{padding:3px 8px;font-size:11px}
-  button.icon{padding:5px 9px;font-size:14px;line-height:1}
-  input,select{font-family:var(--mono);font-size:12px;background:var(--bg);color:var(--fg);
-    border:1px solid var(--border);border-radius:6px;padding:6px 10px;outline:none;width:100%;transition:border-color .15s}
-  input:focus,select:focus{border-color:var(--accent2)}
-  label{display:block;color:var(--muted);font-size:11px;margin-bottom:4px;margin-top:8px}
-  table{width:100%;border-collapse:collapse;font-size:12px}
-  /* 节点表: 固定列宽, 让分地区的多张表与统一表头严格对齐 */
-  .nodes-table{table-layout:fixed}
-  .nodes-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  th{text-align:left;color:var(--muted);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--border);font-size:11px}
-  td{padding:8px 10px;border-bottom:1px solid var(--border2);vertical-align:middle}
-  tr:hover td{background:var(--hover)}
-  .tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;border:1px solid var(--border)}
-  .tag.reality{color:#3fb950;border-color:#238636}
-  .tag.hysteria2,.tag.hy2{color:#a371f7;border-color:#6e40c9}
-  .tag.tuic{color:#58a6ff;border-color:#1f6feb}
-  .tag.vmess,.tag.shadowsocks,.tag.ss,.tag.trojan,.tag.vless{color:var(--muted)}
-  .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:5px;position:relative}
-  .dot.on{background:var(--accent)}
-  .dot.on::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:1px solid var(--accent);
-    opacity:.5;animation:pulse 2s ease-out infinite}
-  .dot.off{background:#888}
-  @keyframes pulse{0%{transform:scale(.8);opacity:.6}100%{transform:scale(2);opacity:0}}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
-  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;
-    animation:fadein .15s ease}
-  .modal{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:22px;width:min(560px,92vw);
-    max-height:90vh;overflow:auto;box-shadow:0 12px 40px var(--shadow);animation:slideup .2s ease}
-  @keyframes fadein{from{opacity:0}to{opacity:1}}
-  @keyframes slideup{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
-  .muted{color:var(--muted)} .mono{font-family:var(--mono)}
-  .copy{cursor:pointer;color:var(--accent2)} .copy:hover{text-decoration:underline}
-  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--accent);
-    color:#fff;padding:9px 18px;border-radius:8px;font-size:12px;z-index:99;box-shadow:0 6px 20px var(--shadow);
-    animation:toastin .2s ease}
-  .toast.err{background:var(--danger)}
-  @keyframes toastin{from{opacity:0;transform:translateX(-50%) translateY(10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
-  .login-box{max-width:340px;margin:14vh auto}
-  .badge{font-size:10px;padding:1px 6px;border-radius:4px;background:var(--border2);color:var(--muted)}
-  .region-row td{background:var(--border2);user-select:none}
-  .region-row:hover td{background:var(--border)}
-  .region-row .chevron{font-size:10px;color:var(--muted);transition:transform .2s;display:inline-block;margin-right:6px}
-  .region-row .chevron.open{transform:rotate(90deg)}
-  .sublink{font-size:11px;word-break:break-all;background:var(--bg);padding:6px 8px;border-radius:4px;border:1px solid var(--border2)}
-  .logo{display:inline-flex;vertical-align:middle;margin-right:8px}
-  /* 页面布局优化：桌面端保持表格，但强化层次、列宽和操作区 */
-  .panel{box-shadow:0 1px 2px var(--shadow)}
-  .panel>.between:first-child{gap:12px;align-items:flex-start}
-  .panel h2{line-height:28px}
-  .nodes-table th:nth-child(1){width:38px}
-  .nodes-table th:nth-child(2){width:260px}
-  .nodes-table th:nth-child(3){width:112px}
-  .nodes-table th:nth-child(5){width:96px}
-  .nodes-table th:nth-child(6){width:140px}
-  .nodes-table td:nth-child(2){font-weight:600;color:var(--fg)}
-  .nodes-table td:nth-child(4){max-width:360px}
-  .nodes-table td:last-child .row,
-  .token-table td:last-child .row{gap:6px;flex-wrap:nowrap}
-  .token-table{table-layout:fixed}
-  .token-table th:nth-child(1){width:34px}
-  .token-table th:nth-child(2){width:120px}
-  .token-table th:nth-child(4){width:110px}
-  .token-table th:nth-child(5){width:190px}
-  .token-table td:nth-child(2){font-weight:600}
-  .token-table td:nth-child(3){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .region-row td{padding-top:10px;padding-bottom:10px}
-  .region-row td[colspan]{letter-spacing:.1px}
 
-
-
-  /* 桌面端节点表列宽优化：让“服务器/端口”靠近，剩余空间交给操作列吸收 */
-  @media (min-width:761px){
-    .nodes-table{table-layout:fixed;width:100%}
-    .nodes-table th,.nodes-table td{padding:9px 12px;vertical-align:middle}
-    .nodes-table th:nth-child(1),.nodes-table td:nth-child(1){width:38px;padding-left:8px;padding-right:6px}
-    .nodes-table th:nth-child(2),.nodes-table td:nth-child(2){width:300px}
-    .nodes-table th:nth-child(3),.nodes-table td:nth-child(3){width:128px}
-    .nodes-table th:nth-child(4),.nodes-table td:nth-child(4){width:260px;max-width:260px}
-    .nodes-table th:nth-child(5),.nodes-table td:nth-child(5){width:86px;text-align:left}
-    .nodes-table th:nth-child(6),.nodes-table td:nth-child(6){width:auto;min-width:148px}
-    .nodes-table td:nth-child(4){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .nodes-table td:nth-child(5){font-weight:600;color:var(--fg)}
-    .nodes-table td:nth-child(6) .row{justify-content:flex-end;gap:8px;flex-wrap:nowrap}
-    .nodes-table .region-row td[colspan]{padding-left:12px}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background-color: var(--bg);
+    background-image: var(--aurora);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    color: var(--fg);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    line-height: 1.55;
+    min-height: 100vh;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    transition: background-color .25s, color .25s;
   }
 
-    /* 响应式: 手机端改为卡片，不改数据和操作逻辑 */
-  @media (max-width:760px){
-    #app{padding:12px 10px;max-width:100%}
-    h1{font-size:16px;line-height:1.3}
-    h2{font-size:12px}
-    .panel{padding:12px;border-radius:10px;margin-bottom:14px}
-    .panel>.between:first-child{align-items:flex-start;gap:10px;flex-direction:column}
-    .panel>.between:first-child>.row{width:100%;justify-content:flex-start}
-    .grid2,.grid3{grid-template-columns:1fr}
-    .modal{padding:16px;width:calc(100vw - 20px)}
-    button{padding:6px 10px;min-height:30px}
-    button.sm{padding:5px 9px;font-size:11px}
-    input,select{min-height:32px}
-    .hide-sm{display:none}
+  a { color: var(--accent); text-decoration: none; }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
 
-    /* 快选区 */
-    .panel .row select{max-width:100%;min-height:30px}
-
-    /* 节点表：区域行 + 节点卡片 */
-    .nodes-table,
-    .nodes-table tbody,
-    .nodes-table tr,
-    .nodes-table td{width:100%}
-    .nodes-table{display:block;border-collapse:separate;border-spacing:0;font-size:12px}
-    .nodes-table thead{display:none}
-    .nodes-table tbody{display:block;margin-bottom:10px}
-    .nodes-table tr.region-row{display:flex;align-items:center;background:var(--border2);border:1px solid var(--border);border-radius:9px;margin:12px 0 8px;overflow:hidden}
-    .nodes-table tr.region-row td{border:0;background:transparent!important}
-    .nodes-table tr.region-row td:first-child{width:38px;flex:0 0 38px;display:flex;align-items:center;justify-content:center;padding:0}
-    .nodes-table tr.region-row td[colspan]{display:block;flex:1;padding:10px 10px;white-space:normal}
-
-    .nodes-table tr:not(.region-row){position:relative;display:block;margin:0 0 10px;padding:12px 12px 12px 40px;border:1px solid var(--border2);border-radius:10px;background:var(--panel);box-shadow:0 1px 2px var(--shadow)}
-    .nodes-table tr:not(.region-row):hover td{background:transparent}
-    .nodes-table tr:not(.region-row)>td{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border:0;padding:4px 0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-all}
-    .nodes-table tr:not(.region-row)>td:first-child{position:absolute;left:12px;top:14px;width:auto;padding:0}
-    .nodes-table tr:not(.region-row)>td:nth-child(2){display:block;font-size:13px;font-weight:700;padding-bottom:8px;word-break:break-word}
-    .nodes-table tr:not(.region-row)>td:nth-child(3)::before{content:'类型';color:var(--muted);font-size:11px;white-space:nowrap}
-    .nodes-table tr:not(.region-row)>td:nth-child(4){display:flex!important;color:var(--fg);max-width:none}
-    .nodes-table tr:not(.region-row)>td:nth-child(4)::before{content:'服务器';color:var(--muted);font-size:11px;white-space:nowrap}
-    .nodes-table tr:not(.region-row)>td:nth-child(5)::before{content:'端口';color:var(--muted);font-size:11px;white-space:nowrap}
-    .nodes-table tr:not(.region-row)>td:nth-child(6){justify-content:flex-end;margin-top:8px;padding-top:10px;border-top:1px solid var(--border2)}
-    .nodes-table tr:not(.region-row)>td:nth-child(6) .row{justify-content:flex-end;width:100%;gap:8px}
-
-    /* 令牌表：手机端卡片 */
-    .token-table,
-    .token-table tbody,
-    .token-table tr,
-    .token-table td{display:block;width:100%}
-    .token-table thead{display:none}
-    .token-table tr{position:relative;margin:0 0 10px;padding:12px 12px 12px 38px;border:1px solid var(--border2);border-radius:10px;background:var(--panel);box-shadow:0 1px 2px var(--shadow)}
-    .token-table tr:hover td{background:transparent}
-    .token-table td{border:0;padding:4px 0;white-space:normal;overflow:visible;text-overflow:clip;word-break:break-all}
-    .token-table td:first-child{position:absolute;left:12px;top:14px;width:auto;padding:0}
-    .token-table td:nth-child(2){font-size:13px;font-weight:700;padding-bottom:8px}
-    .token-table td:nth-child(3){font-size:11px;color:var(--muted)}
-    .token-table td:nth-child(3)::before{content:'订阅链接';display:block;color:var(--muted);font-size:11px;margin-bottom:2px}
-    .token-table td:nth-child(4){display:flex;align-items:center;justify-content:space-between;color:var(--fg)}
-    .token-table td:nth-child(4)::before{content:'访问';color:var(--muted);font-size:11px}
-    .token-table td:nth-child(5){margin-top:8px;padding-top:10px;border-top:1px solid var(--border2)}
-    .token-table td:nth-child(5) .row{justify-content:flex-end;width:100%;gap:8px;flex-wrap:wrap}
-
-    .sublink{font-size:10px;line-height:1.45}
-    .tag{font-size:10px;padding:1px 7px}
+  /* 顶栏 Cinema Glass 双层结构 */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    background: var(--panel);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .header-inner {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 12px 18px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+  .brand-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .nav-strip-wrap {
+    border-top: 1px solid var(--border2);
+  }
+  .nav-strip {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 8px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .nav-strip::-webkit-scrollbar { display: none; }
+  .nav-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
   }
 
-/* 桌面端节点列表列宽最终版：
-   让 服务器 与 端口 靠近，剩余空间留给操作列，端口不加粗不加深 */
-@media (min-width:761px){
-  .nodes-table{
-    table-layout:fixed !important;
-    width:100% !important;
+  /* 主题色板圆点 */
+  .palette-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    background: var(--border2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
   }
-  .nodes-table th,
-  .nodes-table td{
-    padding:9px 12px !important;
-    vertical-align:middle;
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+    padding: 0;
+    transition: transform .15s, box-shadow .15s;
   }
-
-  .nodes-table col:nth-child(1){width:3% !important;}
-  .nodes-table col:nth-child(2){width:23% !important;}
-  .nodes-table col:nth-child(3){width:9% !important;}
-  .nodes-table col:nth-child(4){width:21% !important;}
-  .nodes-table col:nth-child(5){width:7% !important;}
-  .nodes-table col:nth-child(6){width:37% !important;}
-
-  .nodes-table th:nth-child(4),
-  .nodes-table td:nth-child(4){
-    overflow:hidden;
-    text-overflow:ellipsis;
-    white-space:nowrap;
+  .swatch:hover { transform: scale(1.15); }
+  .swatch.active {
+    border-color: #fff;
+    box-shadow: 0 0 0 2px var(--accent);
+    transform: scale(1.1);
   }
+  .swatch.emerald { background: linear-gradient(135deg, #10b981, #0ea5e9); }
+  .swatch.ocean   { background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
+  .swatch.amber   { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+  .swatch.neon    { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
 
-  .nodes-table th:nth-child(5),
-  .nodes-table td:nth-child(5){
-    text-align:left !important;
-    font-weight:400 !important;
-    color:var(--fg) !important;
+  /* 主容器与 Bento 统计栏 */
+  .container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 18px;
   }
-
-  .nodes-table td:nth-child(6) .row{
-    justify-content:flex-end !important;
-    gap:8px;
-    flex-wrap:nowrap;
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
   }
-}
-
-
-/* 订阅令牌区桌面端：改成 Grid 行布局，操作按钮固定在整行最右侧 */
-@media (min-width:761px){
-  .token-table{
-    display:block !important;
-    width:100% !important;
-    table-layout:auto !important;
-    border-collapse:separate !important;
+  .stat-card {
+    background: var(--panel);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
   }
-
-  .token-table thead,
-  .token-table tbody{
-    display:block !important;
-    width:100% !important;
+  .stat-label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .stat-val {
+    font-size: 22px;
+    font-weight: 700;
+    margin-top: 4px;
+    font-family: var(--mono);
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
   }
+  .stat-sub { font-size: 11.5px; color: var(--muted); font-family: var(--sans); font-weight: 500; }
+  .stat-ok { color: var(--accent); }
+  .stat-warn { color: var(--warn); }
 
-  .token-table thead tr,
-  .token-table tbody tr{
-    display:grid !important;
-    grid-template-columns: 40px 140px minmax(360px, 1fr) 115px 270px !important;
-    align-items:center !important;
-    width:100% !important;
-    box-sizing:border-box !important;
+  /* 玻璃面板 */
+  .panel {
+    background: var(--panel);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
   }
-
-  .token-table th,
-  .token-table td{
-    display:flex !important;
-    align-items:center !important;
-    min-width:0 !important;
-    width:auto !important;
-    box-sizing:border-box !important;
-    padding:10px 12px !important;
-    border-bottom:1px solid var(--border2) !important;
-    white-space:nowrap !important;
+  .panel-hd {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
   }
-
-  .token-table th:nth-child(1),
-  .token-table td:nth-child(1){
-    justify-content:center !important;
-    padding-left:8px !important;
-    padding-right:8px !important;
-  }
-
-  .token-table th:nth-child(2),
-  .token-table td:nth-child(2){
-    justify-content:flex-start !important;
-    font-weight:600 !important;
-  }
-
-  .token-table th:nth-child(3),
-  .token-table td:nth-child(3){
-    justify-content:flex-start !important;
-    overflow:hidden !important;
-    text-overflow:ellipsis !important;
+  h2 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
-  .token-table th:nth-child(4),
-  .token-table td:nth-child(4){
-    justify-content:flex-start !important;
-    color:var(--fg) !important;
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+
+  /* 按钮与统一控件标尺 (46px 主操作 / 36px 紧凑控件) */
+  button, .btn-link {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--fg);
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: border-color .15s, transform .12s, filter .15s, background .15s;
+  }
+  button:hover, .btn-link:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  button:active { transform: translateY(0); }
+  button:disabled { opacity: .48; cursor: not-allowed; transform: none; }
+  button.primary, .btn-link.primary {
+    background: var(--accent-grad);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 4px 14px var(--accent-soft);
+  }
+  button.primary:hover, .btn-link.primary:hover { filter: brightness(1.08); }
+  button.soft {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  button.danger {
+    color: var(--danger);
+    background: transparent;
+    border-color: var(--border);
+  }
+  button.danger:hover {
+    background: var(--danger-bg);
+    border-color: var(--danger);
+  }
+  button.sm, .btn-link.sm {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+  button.lg {
+    height: 46px;
+    font-size: 14px;
+    border-radius: 10px;
   }
 
-  .token-table th:nth-child(5),
-  .token-table td:nth-child(5){
-    justify-content:flex-end !important;
-    gap:8px !important;
-    padding-right:16px !important;
+  /* 表单控件 (剥离全局左缩进污染，统一 38px / 主搜索 46px) */
+  input, select, textarea {
+    font-family: var(--sans);
+    font-size: 13px;
+    background: var(--bg-elev);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 12px;
+    height: 38px;
+    outline: none;
+    width: 100%;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  textarea {
+    height: auto;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  input[type="file"] {
+    height: auto;
+    padding: 8px;
+  }
+  label {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    margin-bottom: 5px;
+    margin-top: 10px;
   }
 
-  .token-table td:nth-child(3) .muted{
-    overflow:hidden !important;
-    text-overflow:ellipsis !important;
-    white-space:nowrap !important;
-    display:inline-block !important;
-    min-width:0 !important;
-    max-width:calc(100% - 88px) !important;
+  /* 搜索过滤框 */
+  .search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 210px;
+    max-width: 340px;
+  }
+  .search-wrap input {
+    height: 36px;
+    padding-left: 32px;
+    padding-right: 28px;
+  }
+  .search-ico {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 22px;
+    width: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 50%;
   }
 
-  .token-table tbody tr:hover td{
-    background:var(--hover) !important;
+  /* 徽章与协议胶囊 (全部走 CSS 类，禁内联颜色) */
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--border2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .badge.warn   { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  .badge.danger { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--mono);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--border2);
+  }
+  .tag.reality   { color: #10b981; border-color: rgba(16, 185, 129, .35); background: rgba(16, 185, 129, .1); }
+  .tag.hysteria2, .tag.hy2 { color: #a855f7; border-color: rgba(168, 85, 247, .35); background: rgba(168, 85, 247, .1); }
+  .tag.tuic      { color: #38bdf8; border-color: rgba(56, 189, 248, .35); background: rgba(56, 189, 248, .1); }
+  .tag.vmess, .tag.vless, .tag.trojan, .tag.shadowsocks, .tag.ss {
+    color: var(--fg);
   }
 
-  .token-table tr[v-if] td,
-  .token-table td[colspan]{
-    grid-column:1 / -1 !important;
-    justify-content:center !important;
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 6px;
+    position: relative;
+    flex-shrink: 0;
   }
-}
+  .dot.on { background: var(--accent); }
+  .dot.on::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    opacity: .55;
+    animation: pulse 2.2s ease-out infinite;
+  }
+  .dot.off { background: #64748b; }
+  @keyframes pulse { 0% { transform: scale(.85); opacity: .65; } 100% { transform: scale(2.1); opacity: 0; } }
 
+  /* 表格基础 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    letter-spacing: 0.3px;
+  }
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border2);
+    vertical-align: middle;
+  }
+  tbody tr:hover td { background: var(--hover); }
+
+  .region-row td {
+    background: var(--border2);
+    user-select: none;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .region-row:hover td { background: var(--border) !important; }
+  .chevron {
+    font-size: 10px;
+    color: var(--muted);
+    transition: transform .2s;
+    display: inline-block;
+    margin-right: 6px;
+  }
+  .chevron.open { transform: rotate(90deg); }
+
+  .copy-pill {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 12.5px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: filter .15s;
+  }
+  .copy-pill:hover { filter: brightness(1.1); }
+  .copy-link {
+    cursor: pointer;
+    color: var(--fg);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+  }
+  .copy-link:hover { border-color: var(--accent); color: var(--accent); }
+
+  .sublink {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    word-break: break-all;
+    background: var(--bg-elev);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  /* 登录卡片 */
+  .login-wrap {
+    min-height: 82vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px;
+  }
+  .login-box {
+    width: 100%;
+    max-width: 380px;
+    padding: 28px 24px;
+  }
+  .login-box input { height: 46px; font-size: 15px; }
+
+  /* 桌面端列宽精细对齐 */
+  @media (min-width: 761px) {
+    .nodes-table { table-layout: fixed; width: 100%; }
+    .nodes-table col:nth-child(1) { width: 40px; }
+    .nodes-table col:nth-child(2) { width: 27%; }
+    .nodes-table col:nth-child(3) { width: 11%; }
+    .nodes-table col:nth-child(4) { width: 25%; }
+    .nodes-table col:nth-child(5) { width: 9%; }
+    .nodes-table col:nth-child(6) { width: auto; }
+    .nodes-table td:nth-child(4) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nodes-table td:nth-child(6) .row { justify-content: flex-end; flex-wrap: nowrap; }
+
+    .token-table { table-layout: fixed; width: 100%; }
+    .token-table col:nth-child(1) { width: 36px; }
+    .token-table col:nth-child(2) { width: 20%; }
+    .token-table col:nth-child(3) { width: 36%; }
+    .token-table col:nth-child(4) { width: 14%; }
+    .token-table col:nth-child(5) { width: 30%; }
+    .token-table td:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .token-table td:nth-child(5) .row { justify-content: flex-end; flex-wrap: nowrap; }
+  }
+
+  /* 弹窗与移动端 Bottom Sheet */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 7, 18, 0.68);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    padding: 16px;
+    animation: fadein .16s ease;
+  }
+  .modal {
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    width: min(600px, 100%);
+    max-height: 88vh;
+    overflow-y: auto;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    animation: slideup .2s cubic-bezier(.16, 1, .3, 1);
+  }
+  .modal.lg { width: min(880px, 100%); }
+  .sheet-grip {
+    display: none;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 0 auto 12px;
+  }
+
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideup { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+  .toast {
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent-grad);
+    color: #fff;
+    font-weight: 600;
+    padding: 10px 20px;
+    border-radius: 999px;
+    font-size: 13px;
+    z-index: 99;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    white-space: nowrap;
+  }
+  .toast.err { background: var(--danger); }
+
+  /* ================= 移动端满血响应式适配 (<= 760px) ================= */
+  @media (max-width: 760px) {
+    /* 铁律: 强制 16px 字号根治 iOS Safari 点击输入框自动放大视口 */
+    input, select, textarea { font-size: 16px !important; }
+    textarea { font-size: 13px !important; }
+
+    .header-inner { padding: 10px 14px; }
+    .brand-sub { display: none; }
+    .nav-strip { padding: 8px 14px; }
+    .container { padding: 0 12px; }
+    .bento-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-card { padding: 12px 14px; border-radius: 12px; }
+    .stat-val { font-size: 19px; }
+
+    .panel { padding: 14px; border-radius: 14px; }
+    .panel-hd { flex-direction: column; align-items: stretch; gap: 10px; }
+    .search-wrap { max-width: 100%; width: 100%; }
+    .grid2, .grid3 { grid-template-columns: 1fr; gap: 8px; }
+
+    /* 弹窗自动切换为 iOS 底部抽屉 Bottom Sheet */
+    .modal-bg {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .modal, .modal.lg {
+      width: 100%;
+      max-height: 91vh;
+      border-radius: 20px 20px 0 0;
+      border-bottom: none;
+      padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+    }
+    .sheet-grip { display: block; }
+
+    /* 节点表 -> 原生结构化卡片 */
+    .nodes-table, .nodes-table tbody, .nodes-table tr, .nodes-table td { display: block; width: 100%; }
+    .nodes-table thead { display: none; }
+    .nodes-table tr.region-row {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      margin: 12px 0 8px;
+      background: var(--border2);
+    }
+    .nodes-table tr.region-row td { border: 0; background: transparent !important; padding: 10px; }
+    .nodes-table tr.region-row td:first-child { width: 40px; flex: 0 0 40px; display: flex; justify-content: center; }
+    .nodes-table tr.region-row td[colspan] { flex: 1; padding-left: 2px; }
+
+    .nodes-table tr.node-item {
+      position: relative;
+      margin: 0 0 10px;
+      padding: 12px 12px 12px 40px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-elev);
+    }
+    .nodes-table tr.node-item td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 0;
+      padding: 4px 0;
+      word-break: break-all;
+    }
+    .nodes-table tr.node-item td:first-child {
+      position: absolute;
+      left: 12px;
+      top: 14px;
+      width: auto;
+      padding: 0;
+    }
+    .nodes-table tr.node-item td.cell-name {
+      display: block;
+      font-weight: 700;
+      font-size: 14px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--border2);
+      margin-bottom: 4px;
+    }
+    .nodes-table tr.node-item td[data-label]::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      flex-shrink: 0;
+      margin-right: 10px;
+    }
+    .nodes-table tr.node-item td.cell-ops {
+      justify-content: flex-end;
+      padding-top: 8px;
+      margin-top: 6px;
+      border-top: 1px solid var(--border2);
+    }
+
+    /* 令牌表 -> 移动端高触控卡片 */
+    .token-table, .token-table tbody, .token-table tr, .token-table td { display: block; width: 100%; }
+    .token-table thead { display: none; }
+    .token-table tr.tok-item {
+      position: relative;
+      margin: 0 0 12px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--bg-elev);
+    }
+    .token-table tr.tok-item td { border: 0; padding: 5px 0; }
+    .token-table tr.tok-item td:first-child { display: none; }
+    .token-table tr.tok-item td.tok-name {
+      font-size: 15px;
+      font-weight: 700;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border2);
+      margin-bottom: 6px;
+    }
+    .token-table tr.tok-item td.tok-links {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 0;
+    }
+    .token-table tr.tok-item td.tok-links .copy-pill {
+      flex: 1;
+      justify-content: center;
+      height: 36px;
+    }
+    .token-table tr.tok-item td.tok-hits {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+    .token-table tr.tok-item td.tok-hits::before {
+      content: '访问统计';
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .token-table tr.tok-item td.tok-ops {
+      margin-top: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border2);
+    }
+    .token-table tr.tok-item td.tok-ops .row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+  }
 </style>
 </head>
 <body>
 <div id="app">
-  <!-- 登录 -->
-  <div v-if="!isAdmin" class="login-box panel">
-    <div class="between" style="margin-bottom:16px">
-      <h1><span class="logo" v-html="logoSvg"></span>订阅管理</h1>
-      <button class="icon" @click="cycleTheme" :title="'主题: '+themeLabel">{{themeIcon}}</button>
-    </div>
-    <label>管理员密码</label>
-    <input type="password" v-model="loginPw" @keyup.enter="login" placeholder="password">
-    <button class="primary" style="margin-top:14px;width:100%" @click="login">登录</button>
-    <div v-if="loginErr" style="color:var(--danger);margin-top:10px;font-size:12px">{{loginErr}}</div>
-  </div>
-
-  <template v-else>
-    <div class="between" style="margin-bottom:20px">
-      <h1>
-        <span class="logo" v-html="logoSvg"></span>订阅管理 <span class="badge">self-hosted</span>
-      </h1>
-      <div class="row">
-        <button class="icon" @click="cycleTheme" :title="'主题: '+themeLabel">{{themeIcon}}</button>
-        <button class="sm" @click="openPreview">订阅预览</button>
-        <button class="sm" @click="openTemplates">模板</button>
-        <button class="sm" @click="openSyncLogs">同步记录</button>
-        <button class="sm hide-sm" @click="showPush=true">部署Token</button>
-        <button class="sm hide-sm" @click="showBackup=true">备份</button>
-        <button class="sm hide-sm" @click="showPw=true">改密码</button>
-        <button class="sm" @click="logout">登出</button>
+  <!-- 未登录视图 -->
+  <div v-if="!isAdmin" class="login-wrap">
+    <div class="login-box panel">
+      <div class="between" style="margin-bottom:20px">
+        <div class="brand">
+          <span v-html="logoSvg"></span>
+          <div>
+            <div class="brand-title">星枢 · SubHub</div>
+            <div style="font-size:11.5px;color:var(--muted)">Cinema Glass 订阅分发中心</div>
+          </div>
+        </div>
+        <button class="sm" @click="cycleTheme" :title="'当前主题: '+themeLabel+' (点击切换)'">{{themeIcon}} {{themeLabel}}</button>
       </div>
-    </div>
-
-    <!-- 节点 -->
-    <div class="panel">
-      <div class="between" style="margin-bottom:14px">
-        <h2 style="margin:0">节点 ({{nodes.length}})</h2>
-        <div class="row">
-          <button class="sm" @click="validateConfig">🔍 检测配置</button>
-          <button class="sm" @click="healthCheck">📶 检测活性</button>
-          <button class="sm" @click="showImport=true">📋 粘贴导入</button>
-          <button class="primary sm" @click="openNode()">+ 新增节点</button>
+      <div class="row" style="justify-content:center;margin-bottom:16px">
+        <div class="palette-bar">
+          <button v-for="ac in accents" :key="ac.v" class="swatch" :class="[ac.v, {active:accent===ac.v}]"
+            @click="setAccent(ac.v)" :title="'主题色: '+ac.n"></button>
         </div>
       </div>
-      <!-- 批量操作栏 -->
-      <div v-if="selectedNodes.length>0" class="row" style="margin-bottom:10px;padding:8px 10px;background:var(--border2);border-radius:6px;flex-wrap:wrap;gap:8px">
-        <span class="muted" style="font-size:12px">已选 <b style="color:var(--fg)">{{selectedNodes.length}}</b> 个节点</span>
-        <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(true)">✓ 批量启用</button>
-        <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(false)">✗ 批量禁用</button>
-        <select :disabled="bulkBusy" style="width:auto;padding:2px 6px;font-size:11px" @change="bulkSetRegion($event.target.value);$event.target.value=''">
-          <option value="">改地区为...</option>
-          <option v-for="r in regionOpts" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
-        </select>
-        <button class="sm danger" :disabled="bulkBusy" @click="bulkDelete">{{bulkBusy?'处理中...':'🗑 批量删除'}}</button>
-        <button class="sm" @click="selectedNodes=[]">取消选择</button>
-      </div>
-      <!-- 快速全选工具栏 -->
-      <div class="row" style="margin-bottom:8px;gap:6px;flex-wrap:wrap">
-        <span class="muted" style="font-size:11px">快选:</span>
-        <button class="sm" @click="selectAll">全选</button>
-        <button class="sm" @click="selectedNodes=[]">全不选</button>
-        <select style="width:auto;padding:2px 6px;font-size:11px" @change="selectByRegion($event.target.value);$event.target.value=''">
-          <option value="">按地区选...</option>
-          <option v-for="r in regionOpts" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
-        </select>
-        <select style="width:auto;padding:2px 6px;font-size:11px" @change="selectByType($event.target.value);$event.target.value=''">
-          <option value="">按类型选...</option>
-          <option value="reality">reality</option>
-          <option value="vmess">vmess</option>
-          <option value="hysteria2">hysteria2</option>
-          <option value="tuic">tuic</option>
-          <option value="shadowsocks">shadowsocks</option>
-          <option value="vless">vless</option>
-          <option value="trojan">trojan</option>
-        </select>
-      </div>
-      <!-- 地区分组节点列表 -->
-      <div v-if="!nodes.length" class="muted" style="text-align:center;padding:20px">暂无节点，点击新增或用部署脚本推送</div>
-      <!-- 单张表: 地区标题作为表内分组行, 天然对齐(不再多表分配错位) -->
-      <table v-if="nodesByRegion.length" class="nodes-table">
-        <colgroup>
-          <col style="width:3%">
-          <col style="width:23%">
-          <col style="width:9%">
-          <col style="width:21%">
-          <col style="width:7%">
-          <col style="width:37%">
-        </colgroup>
-        <thead><tr>
-          <th></th>
-          <th>名称</th>
-          <th>类型</th>
-          <th class="hide-sm">服务器</th>
-          <th>端口</th>
-          <th></th>
-        </tr></thead>
-        <template v-for="grp in nodesByRegion" :key="grp.region">
-          <!-- 地区分组标题行 -->
-          <tbody>
-            <tr class="region-row" @click="toggleRegion(grp.region)" style="cursor:pointer">
-              <td @click.stop>
-                <input type="checkbox"
-                  :checked="grp.nodes.every(n=>selectedNodes.includes(n.id))"
-                  :indeterminate.prop="grp.nodes.some(n=>selectedNodes.includes(n.id))&&!grp.nodes.every(n=>selectedNodes.includes(n.id))"
-                  @change="e=>{const ids=grp.nodes.map(n=>n.id);if(e.target.checked){const s=new Set(selectedNodes);ids.forEach(id=>s.add(id));selectedNodes=[...s];}else{selectedNodes=selectedNodes.filter(id=>!ids.includes(id));}}"
-                  style="width:auto;cursor:pointer">
-              </td>
-              <td colspan="5">
-                <span class="chevron" :class="{open:!collapsedRegions[grp.region]}">▶</span>
-                <span style="font-size:13px;font-weight:600">{{flags[grp.region]||''}} {{(regionOpts.find(o=>o.v===grp.region)||{}).n||grp.region}}</span>
-                <span class="badge" style="margin-left:6px">{{grp.nodes.length}}</span>
-                <span v-if="grp.nodes.some(n=>n.type==='reality')" class="tag reality" style="border:none;font-size:10px;margin-left:8px">reality</span>
-                <span v-if="grp.nodes.some(n=>n.type==='vmess')" class="tag vmess" style="border:none;font-size:10px">vmess</span>
-                <span v-if="grp.nodes.some(n=>n.type==='hysteria2'||n.type==='hy2')" class="tag hysteria2" style="border:none;font-size:10px">hy2</span>
-              </td>
-            </tr>
-            <tr v-for="n in grp.nodes" v-show="!collapsedRegions[grp.region]" :key="n.id"
-                :style="selectedNodes.includes(n.id)?'background:var(--hover)':'' ">
-              <td><input type="checkbox" :value="n.id" v-model="selectedNodes" style="width:auto;cursor:pointer"></td>
-              <td>
-                <span class="dot"
-                  :class="(n._alive!=null) ? (n._alive?'on':'off') : (n.enabled && n.source_active!==0?'on':'off')"
-                  :title="(n._alive!=null) ? (n._alive ? ('可达 '+(n._latency||'?')+'ms') : '端口不可达') : (n._alive===null?'UDP 协议未做 TCP 探测':(n.source_active===0?'来源已停用':(n.enabled?'已启用':'已禁用')))"
-                  style="margin-right:6px"></span>
-                <span v-if="n._alive!==undefined && n._latency!==null && n._latency!==undefined" class="muted" style="font-size:10px;margin-right:4px">{{n._latency}}ms</span>
-                {{n.name}}
-                <span v-if="n.source_active===0" class="badge" title="来源快照中已不存在，订阅不输出；重新同步后可恢复">来源停用</span>
-                <span v-if="n.note" class="muted" style="display:block;font-size:10px;margin-left:18px;margin-top:1px">📝 {{n.note}}</span>
-              </td>
-              <td><span class="tag" :class="n.type">{{n.type}}</span></td>
-              <td class="mono muted hide-sm">{{n.server}}</td>
-              <td class="mono">{{n.port}}</td>
-              <td class="row" style="justify-content:flex-end">
-                <button class="sm" @click="openNode(n)">编辑</button>
-                <button class="sm danger" @click="delNode(n)">删除</button>
-              </td>
-            </tr>
-          </tbody>
-        </template>
-      </table>
+      <label>管理员密码</label>
+      <input type="password" v-model="loginPw" @keyup.enter="login" placeholder="输入管理员密码..." autofocus>
+      <button class="primary lg" style="margin-top:16px;width:100%" @click="login">解锁控制台</button>
+      <div v-if="loginErr" style="color:var(--danger);margin-top:12px;font-size:12.5px;text-align:center">{{loginErr}}</div>
     </div>
+  </div>
 
-    <!-- Token -->
-    <div class="panel token-panel">
-      <div class="between" style="margin-bottom:14px">
-        <h2 style="margin:0">订阅令牌 ({{tokens.length}})</h2>
-        <button class="primary sm" @click="openToken()">+ 新建令牌</button>
+  <!-- 已登录控制台 -->
+  <template v-else>
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span v-html="logoSvg"></span>
+          <div>
+            <div class="brand-title">
+              星枢 · Sub-Manager
+              <span class="badge accent">v2.4</span>
+            </div>
+            <div class="brand-sub">自建节点集中编排与多客户端纯净订阅分发</div>
+          </div>
+        </div>
+        <div class="row" style="flex-wrap:nowrap">
+          <div class="palette-bar" title="切换主题渐变色">
+            <button v-for="ac in accents" :key="ac.v" class="swatch" :class="[ac.v, {active:accent===ac.v}]"
+              @click="setAccent(ac.v)" :title="ac.n"></button>
+          </div>
+          <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel+' (点击切换)'">
+            <span>{{themeIcon}}</span><span>{{themeLabel}}</span>
+          </button>
+          <button class="sm" @click="logout">登出</button>
+        </div>
       </div>
-      <table class="token-table">
-        <thead><tr><th></th><th>备注</th><th>订阅链接</th><th>访问</th><th></th></tr></thead>
-        <tbody>
-          <tr v-for="t in tokens" :key="t.id">
-            <td><span class="dot" :class="t.enabled?'on':'off'"></span></td>
-            <td>
-              {{t.label||'(无备注)'}}
-              <span v-if="t.expired" class="tag" style="color:#f85149;border-color:#f85149;font-size:10px;margin-left:4px">已过期</span>
-              <span v-else-if="t.expiring" class="tag" style="color:#d29922;border-color:#d29922;font-size:10px;margin-left:4px" :title="'剩 '+t.days_left+' 天'">即将到期</span>
-              <span v-if="t.ip_over" class="tag" style="color:#f85149;border-color:#f85149;font-size:10px;margin-left:4px" :title="'已用 '+t.ip_count+' 个IP, 上限 '+t.ip_limit">IP超限</span>
-              <span v-if="t.node_filter&&t.node_filter.length" class="badge" style="margin-left:4px" :title="'限定 '+t.node_filter.length+' 个指定节点'">限{{t.node_filter.length}}节点</span>
-              <span v-if="t.region_filter&&t.region_filter.length" class="badge" style="margin-left:4px">{{t.region_filter.join(',')}}</span>
-            </td>
-            <td>
-              <span class="copy" style="color:var(--accent);font-weight:600" @click="copyText(guideUrl(t))" title="复制一键导入向导页发给朋友">🎁 交付页</span>
-              <span class="copy" style="margin-left:8px" @click="copySub(t)">各端链接 ▾</span>
-              <span class="muted" style="margin-left:8px;font-size:10px">{{subBase}}/sub/{{t.token.slice(0,8)}}…</span>
-            </td>
-            <td class="muted">
-              {{t.access_count||0}}次<span v-if="t.ip_limit" :style="t.ip_over?'color:#f85149':''"> / {{t.ip_count}}IP</span>
-              <span v-if="t.access_count" class="copy" style="font-size:10px;margin-left:4px" @click="showAccess(t)">详情</span>
-            </td>
-            <td class="row" style="justify-content:flex-end">
-              <button class="sm" @click="rotateToken(t)" title="更换随机订阅后缀，旧链接立即作废">重置</button>
-              <button class="sm" @click="toggleToken(t)">{{t.enabled?'禁用':'启用'}}</button>
-              <button class="sm" @click="openToken(t)">编辑</button>
-              <button class="sm danger" @click="delToken(t)">删除</button>
-            </td>
-          </tr>
-          <tr v-if="!tokens.length"><td colspan="5" class="muted" style="text-align:center;padding:20px">暂无令牌</td></tr>
-        </tbody>
-      </table>
-    </div>
+      <!-- 第二行独立通栏工具条 (桌面与移动端全功能保留，零隐藏) -->
+      <div class="nav-strip-wrap">
+        <div class="nav-strip">
+          <div class="nav-tools">
+            <button class="sm soft" @click="openPreview">🔮 订阅预览</button>
+            <button class="sm" @click="openTemplates">📐 订阅模板</button>
+            <button class="sm" @click="openSyncLogs">🕒 同步记录</button>
+            <button class="sm" @click="showPush=true">🔑 部署Token</button>
+            <button class="sm" @click="showBackup=true">💾 数据备份</button>
+            <button class="sm" @click="showPw=true">🔒 改密码</button>
+          </div>
+          <span class="muted" style="font-size:11.5px;white-space:nowrap">快捷键: <kbd class="badge">/</kbd> 搜索节点 · <kbd class="badge">Esc</kbd> 关弹窗</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Bento 概览仪表盘 -->
+      <div class="bento-grid">
+        <div class="stat-card">
+          <div class="stat-label">在线启用节点</div>
+          <div class="stat-val">{{enabledNodesCount}} <span class="stat-sub">/ 共 {{nodes.length}} 个</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">覆盖国家 / 地区</div>
+          <div class="stat-val">{{allRegionCount}} <span class="stat-sub">个区域分组</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">有效订阅令牌</div>
+          <div class="stat-val">{{activeTokensCount}} <span class="stat-sub">/ 共 {{tokens.length}} 枚</span></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">风控与巡检状态</div>
+          <div class="stat-val" :class="alertCount>0?'stat-warn':'stat-ok'">
+            {{alertCount>0 ? (alertCount+' 项关注') : '全绿正常'}}
+            <span class="stat-sub">{{alertCount>0 ? '到期或IP超限' : '运行稳定'}}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 节点管理面板 -->
+      <section class="panel">
+        <div class="panel-hd">
+          <div class="row" style="flex:1;min-width:240px">
+            <h2>📡 节点矩阵 <span class="badge">{{filteredNodes.length}}<span v-if="searchQuery"> / {{nodes.length}}</span></span></h2>
+            <div class="search-wrap">
+              <span class="search-ico">🔍</span>
+              <input ref="searchInput" type="text" v-model="searchQuery" placeholder="筛选名称 / 域名 / 协议 / 备注...">
+              <button v-if="searchQuery" class="search-clear" @click="searchQuery=''" title="清空">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <button class="sm" @click="validateConfig">🩺 检测配置</button>
+            <button class="sm" @click="healthCheck">📶 检测活性</button>
+            <button class="sm" @click="showImport=true">📋 粘贴导入</button>
+            <button class="primary sm" @click="openNode()">+ 新增节点</button>
+          </div>
+        </div>
+
+        <!-- 批量操作栏 -->
+        <div v-if="selectedNodes.length>0" class="row" style="margin-bottom:12px;padding:10px 12px;background:var(--accent-soft);border:1px solid var(--border);border-radius:10px">
+          <span style="font-size:12.5px">已选 <b>{{selectedNodes.length}}</b> 个节点</span>
+          <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(true)">✓ 批量启用</button>
+          <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(false)">✗ 批量禁用</button>
+          <select :disabled="bulkBusy" style="width:auto;height:32px;font-size:12px" @change="bulkSetRegion($event.target.value);$event.target.value=''">
+            <option value="">改地区为...</option>
+            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
+          </select>
+          <button class="sm danger" :disabled="bulkBusy" @click="bulkDelete">{{bulkBusy?'处理中...':'🗑 批量删除'}}</button>
+          <button class="sm" @click="selectedNodes=[]">取消选择</button>
+        </div>
+
+        <!-- 快选栏 -->
+        <div class="row" style="margin-bottom:10px;gap:6px">
+          <span class="muted" style="font-size:12px">快选:</span>
+          <button class="sm" @click="selectAll">全选</button>
+          <button class="sm" @click="selectedNodes=[]">清空</button>
+          <select style="width:auto;height:32px;font-size:12px" @change="selectByRegion($event.target.value);$event.target.value=''">
+            <option value="">按地区选...</option>
+            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
+          </select>
+          <select style="width:auto;height:32px;font-size:12px" @change="selectByType($event.target.value);$event.target.value=''">
+            <option value="">按协议选...</option>
+            <option value="reality">reality</option>
+            <option value="hysteria2">hysteria2</option>
+            <option value="tuic">tuic</option>
+            <option value="vmess">vmess</option>
+            <option value="vless">vless</option>
+            <option value="trojan">trojan</option>
+            <option value="shadowsocks">shadowsocks</option>
+          </select>
+        </div>
+
+        <div v-if="!filteredNodes.length" class="muted" style="text-align:center;padding:28px 12px">
+          {{searchQuery ? '没有匹配筛选条件的节点' : '暂无节点，点击右上角新增或通过节点机脚本自动推送'}}
+        </div>
+
+        <table v-if="nodesByRegion.length" class="nodes-table">
+          <colgroup><col><col><col><col><col><col></colgroup>
+          <thead>
+            <tr>
+              <th></th>
+              <th>节点名称 / 备注</th>
+              <th>协议</th>
+              <th>连接地址</th>
+              <th>端口</th>
+              <th style="text-align:right">操作</th>
+            </tr>
+          </thead>
+          <template v-for="grp in nodesByRegion" :key="grp.region">
+            <tbody>
+              <tr class="region-row" @click="toggleRegion(grp.region)" style="cursor:pointer">
+                <td @click.stop>
+                  <input type="checkbox"
+                    :checked="grp.nodes.every(n=>selectedNodes.includes(n.id))"
+                    :indeterminate.prop="grp.nodes.some(n=>selectedNodes.includes(n.id))&&!grp.nodes.every(n=>selectedNodes.includes(n.id))"
+                    @change="e=>{const ids=grp.nodes.map(n=>n.id);if(e.target.checked){const s=new Set(selectedNodes);ids.forEach(id=>s.add(id));selectedNodes=[...s];}else{selectedNodes=selectedNodes.filter(id=>!ids.includes(id));}}">
+                </td>
+                <td colspan="5">
+                  <span class="chevron" :class="{open:!collapsedRegions[grp.region]}">▶</span>
+                  <span style="font-size:13.5px;font-weight:700">{{flags[grp.region]||''}} {{(regionOpts.find(o=>o.v===grp.region)||{}).n||grp.region}}</span>
+                  <span class="badge" style="margin-left:6px">{{grp.nodes.length}}</span>
+                  <span v-if="grp.nodes.some(n=>n.type==='reality')" class="tag reality" style="margin-left:8px">reality</span>
+                  <span v-if="grp.nodes.some(n=>n.type==='hysteria2'||n.type==='hy2')" class="tag hysteria2" style="margin-left:4px">hy2</span>
+                  <span v-if="grp.nodes.some(n=>n.type==='tuic')" class="tag tuic" style="margin-left:4px">tuic</span>
+                  <span v-if="grp.nodes.some(n=>n.type==='vmess')" class="tag vmess" style="margin-left:4px">vmess</span>
+                </td>
+              </tr>
+              <tr v-for="n in grp.nodes" v-show="!collapsedRegions[grp.region]" :key="n.id" class="node-item"
+                  :style="selectedNodes.includes(n.id)?'background:var(--hover)':''">
+                <td><input type="checkbox" :value="n.id" v-model="selectedNodes"></td>
+                <td class="cell-name">
+                  <span class="dot"
+                    :class="(n._alive!=null) ? (n._alive?'on':'off') : (n.enabled && n.source_active!==0?'on':'off')"
+                    :title="(n._alive!=null) ? (n._alive ? ('可达 '+(n._latency||'?')+'ms') : '端口不可达') : (n._alive===null?'UDP 协议未做 TCP 探测':(n.source_active===0?'来源已停用':(n.enabled?'已启用':'已禁用')))"></span>
+                  <span v-if="n._alive!==undefined && n._latency!==null && n._latency!==undefined" class="badge accent" style="margin-right:4px">{{n._latency}}ms</span>
+                  <span>{{n.name}}</span>
+                  <span v-if="!n.enabled" class="badge" style="margin-left:6px">已禁用</span>
+                  <span v-if="n.source_active===0" class="badge warn" style="margin-left:6px" title="来源快照中已不存在，订阅不输出">来源停用</span>
+                  <span v-if="n.note" class="muted" style="display:block;font-size:11.5px;font-weight:400;margin-top:2px">📝 {{n.note}}</span>
+                </td>
+                <td data-label="协议类型"><span class="tag" :class="n.type">{{n.type}}</span></td>
+                <td data-label="连接地址" class="mono muted">{{n.server}}</td>
+                <td data-label="服务端口" class="mono">{{n.port}}</td>
+                <td class="cell-ops">
+                  <div class="row" style="justify-content:flex-end">
+                    <button class="sm" @click="openNode(n)">编辑</button>
+                    <button class="sm danger" @click="delNode(n)">删除</button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </template>
+        </table>
+      </section>
+
+      <!-- 订阅令牌面板 -->
+      <section class="panel">
+        <div class="panel-hd">
+          <h2>🎟 订阅令牌 <span class="badge">{{tokens.length}}</span></h2>
+          <button class="primary sm" @click="openToken()">+ 新建令牌</button>
+        </div>
+        <table class="token-table">
+          <colgroup><col><col><col><col><col></colgroup>
+          <thead>
+            <tr>
+              <th></th>
+              <th>备注 / 权限范围</th>
+              <th>朋友交付与订阅入口</th>
+              <th>访问统计</th>
+              <th style="text-align:right">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="t in tokens" :key="t.id" class="tok-item">
+              <td><span class="dot" :class="t.enabled?'on':'off'"></span></td>
+              <td class="tok-name">
+                <span class="dot" :class="t.enabled?'on':'off'" style="display:inline-block;vertical-align:middle"></span>
+                <span>{{t.label||'(无备注)'}}</span>
+                <span v-if="!t.enabled" class="badge" style="margin-left:4px">已禁用</span>
+                <span v-if="t.expired" class="badge danger" style="margin-left:4px">已过期</span>
+                <span v-else-if="t.expiring" class="badge warn" style="margin-left:4px" :title="'剩 '+t.days_left+' 天'">剩{{t.days_left}}天</span>
+                <span v-if="t.ip_over" class="badge danger" style="margin-left:4px" :title="'已用 '+t.ip_count+' 个IP, 上限 '+t.ip_limit">IP超限</span>
+                <span v-if="t.node_filter&&t.node_filter.length" class="badge accent" style="margin-left:4px">限{{t.node_filter.length}}节点</span>
+                <span v-if="t.region_filter&&t.region_filter.length" class="badge" style="margin-left:4px">{{t.region_filter.join(',')}}</span>
+              </td>
+              <td class="tok-links">
+                <span class="copy-pill" @click="copyText(guideUrl(t))" title="复制自适应一键导入向导页发给朋友">🎁 复制交付页</span>
+                <span class="copy-link" @click="copySub(t)">各端链接 ▾</span>
+                <span class="muted mono" style="font-size:11px">/sub/{{t.token.slice(0,8)}}…</span>
+              </td>
+              <td class="tok-hits">
+                <span>
+                  <b class="mono">{{t.access_count||0}}</b> 次<span v-if="t.ip_limit" :class="t.ip_over?'stat-warn':''"> · {{t.ip_count}}/{{t.ip_limit}} IP</span>
+                  <span v-if="t.access_count" class="copy-link" style="padding:1px 6px;font-size:11px;margin-left:6px" @click="showAccess(t)">明细</span>
+                </span>
+              </td>
+              <td class="tok-ops">
+                <div class="row" style="justify-content:flex-end">
+                  <button class="sm" @click="rotateToken(t)" title="更换随机后缀，旧链接立即作废">重置</button>
+                  <button class="sm" @click="toggleToken(t)">{{t.enabled?'禁用':'启用'}}</button>
+                  <button class="sm" @click="openToken(t)">编辑</button>
+                  <button class="sm danger" @click="delToken(t)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!tokens.length"><td colspan="5" class="muted" style="text-align:center;padding:24px">暂无订阅令牌，点击右上角「+ 新建令牌」创建</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
   </template>
 
   <!-- 节点编辑弹窗 -->
   <div v-if="nodeModal" class="modal-bg" @click.self="nodeModal=null">
     <div class="modal">
+      <div class="sheet-grip"></div>
       <h2>{{nodeForm.id?'编辑节点':'新增节点'}}</h2>
       <div class="grid2">
-        <div><label>名称</label><input v-model="nodeForm.name" placeholder="DMIT-Tokyo"></div>
-        <div><label>类型</label>
+        <div><label>节点名称</label><input v-model="nodeForm.name" placeholder="dmit-tokyo-1"></div>
+        <div><label>协议类型</label>
           <select v-model="nodeForm.type">
             <option value="reality">reality</option><option value="hysteria2">hysteria2</option>
             <option value="tuic">tuic</option><option value="vmess">vmess</option>
@@ -529,58 +1072,57 @@
             <option value="vless">vless</option>
           </select>
         </div>
-        <div><label>地区</label>
+        <div><label>所属地区</label>
           <select v-model="nodeForm.region">
             <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
           </select>
         </div>
-        <div><label>启用</label>
-          <select v-model="nodeForm.enabled"><option :value="true">是</option><option :value="false">否</option></select>
+        <div><label>启用状态</label>
+          <select v-model="nodeForm.enabled"><option :value="true">启用 (随订阅下发)</option><option :value="false">禁用 (隐藏)</option></select>
         </div>
-        <div><label>服务器 IP/域名</label><input v-model="nodeForm.server" placeholder="1.2.3.4"></div>
-        <div><label>端口</label><input v-model.number="nodeForm.port" type="number" placeholder="443"></div>
+        <div><label>服务器 IP / 域名</label><input class="mono" v-model="nodeForm.server" placeholder="jp1.example.com"></div>
+        <div><label>端口</label><input class="mono" v-model.number="nodeForm.port" type="number" placeholder="443"></div>
       </div>
       <div class="grid2">
-        <div><label>备注 (自用提醒, 如「6月底续费」「主力机」)</label><input v-model="nodeForm.note" placeholder="可空"></div>
-        <div><label>排序权重 (数字越小越靠前, 默认 0)</label><input v-model.number="nodeForm.sort_order" type="number" step="1" placeholder="0"></div>
+        <div><label>自用备注 (如「主力CN2」「6月底续费」)</label><input v-model="nodeForm.note" placeholder="可留空"></div>
+        <div><label>排序权重 (越小越靠前, 默认 0)</label><input class="mono" v-model.number="nodeForm.sort_order" type="number" step="1" placeholder="0"></div>
       </div>
-      <label>参数 (JSON) — 按协议填写</label>
-      <textarea v-model="nodeParamsStr" rows="7" style="width:100%;font-family:var(--mono);font-size:11px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px"></textarea>
-      <div class="muted" style="font-size:10px;margin-top:4px">{{paramsHint}}</div>
-      <div v-if="nodeErr" style="color:var(--danger);margin-top:8px;font-size:12px">{{nodeErr}}</div>
+      <label>协议参数 (JSON)</label>
+      <textarea v-model="nodeParamsStr" rows="6" spellcheck="false"></textarea>
+      <div class="muted mono" style="font-size:11px;margin-top:5px;word-break:break-all">{{paramsHint}}</div>
+      <div v-if="nodeErr" style="color:var(--danger);margin-top:8px;font-size:12.5px">{{nodeErr}}</div>
       <div class="row" style="justify-content:flex-end;margin-top:16px">
         <button @click="nodeModal=null">取消</button>
-        <button class="primary" @click="saveNode">保存</button>
+        <button class="primary" @click="saveNode">保存节点</button>
       </div>
     </div>
   </div>
 
   <!-- 配置检测结果弹窗 -->
   <div v-if="validateResult" class="modal-bg" @click.self="validateResult=null">
-    <div class="modal" style="width:min(520px,92vw)">
-      <h2>配置检测</h2>
-      <div v-if="validateResult.ok" style="color:var(--accent);margin:12px 0">
-        ✓ 全部通过 — {{validateResult.nodes.ok_count}} 个节点参数完整，Clash 配置结构正常
+    <div class="modal">
+      <div class="sheet-grip"></div>
+      <h2>🩺 配置完整性检测</h2>
+      <div v-if="validateResult.ok" style="color:var(--accent);margin:14px 0;font-weight:600">
+        ✓ 全部通过 — {{validateResult.nodes.ok_count}} 个启用节点参数完整，Clash 模板渲染结构正常
       </div>
-      <div v-else style="margin:12px 0">
-        <div v-if="validateResult.nodes.bad_count" style="color:var(--danger);margin-bottom:8px">
-          节点参数问题 ({{validateResult.nodes.bad_count}}/{{validateResult.nodes.total}} 个节点):
-          <ul style="margin:6px 0 0 18px;font-size:11px">
+      <div v-else style="margin:14px 0">
+        <div v-if="validateResult.nodes.bad_count" style="color:var(--danger);margin-bottom:10px">
+          节点参数异常 ({{validateResult.nodes.bad_count}}/{{validateResult.nodes.total}}):
+          <ul style="margin:6px 0 0 18px;font-size:12px">
             <li v-for="(p,i) in validateResult.nodes.problems" :key="i">{{p}}</li>
           </ul>
         </div>
         <div v-if="validateResult.config_problems.length" style="color:var(--warn)">
-          配置结构问题:
-          <ul style="margin:6px 0 0 18px;font-size:11px">
+          Clash 结构异常:
+          <ul style="margin:6px 0 0 18px;font-size:12px">
             <li v-for="(p,i) in validateResult.config_problems" :key="i">{{p}}</li>
           </ul>
         </div>
       </div>
-      <p class="muted" style="font-size:10px;margin-top:8px">
-        注: 仅校验配置正确性(参数齐全/结构合法)。无法检测国内→节点的网络可达性(GFW), 那需在客户端实测。
-      </p>
-      <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <button class="sm" @click="validateResult=null">关闭</button>
+      <p class="muted" style="font-size:11.5px">注：仅做静态参数与语法校验；墙内实际连通性请以客户端实测为准。</p>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button @click="validateResult=null">关闭</button>
       </div>
     </div>
   </div>
@@ -588,25 +1130,24 @@
   <!-- 粘贴导入弹窗 -->
   <div v-if="showImport" class="modal-bg" @click.self="showImport=false">
     <div class="modal">
-      <h2>粘贴导入节点</h2>
-      <p class="muted" style="font-size:11px;margin:8px 0">
-        支持 vless:// (含 reality)、hysteria2://、tuic://、ss://、vmess://、trojan://。
-        可粘贴单条、多行，或整个 base64 订阅。同 服务器+端口+协议 的节点会更新而非重复。地区从节点名自动猜测。
+      <div class="sheet-grip"></div>
+      <h2>📋 粘贴链接批量导入</h2>
+      <p class="muted" style="font-size:12px;margin:8px 0">
+        支持 vless:// (含 reality)、hysteria2://、tuic://、ss://、vmess://、trojan:// 单条、多行或整段 Base64 订阅。相同地址+端口+协议自动更新不重复。
       </p>
-      <textarea v-model="importText" rows="8" spellcheck="false" placeholder="vless://...&#10;hysteria2://...&#10;或粘贴整个 base64 订阅"
-        style="width:100%;font-family:var(--mono);font-size:11px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:10px"></textarea>
-      <div v-if="importResult" style="margin-top:10px;font-size:12px">
-        <div style="color:var(--accent)">✓ 新增 {{importResult.created}} 个，更新 {{importResult.updated}} 个</div>
+      <textarea v-model="importText" rows="7" spellcheck="false" placeholder="vless://...&#10;hysteria2://...&#10;或直接粘贴整段 Base64 订阅文本"></textarea>
+      <div v-if="importResult" style="margin-top:10px;font-size:12.5px">
+        <div style="color:var(--accent);font-weight:600">✓ 新增 {{importResult.created}} 个，更新 {{importResult.updated}} 个</div>
         <div v-if="importResult.parse_failed&&importResult.parse_failed.length" style="color:var(--warn);margin-top:4px">
-          ⚠ {{importResult.parse_failed.length}} 行无法解析
+          ⚠ {{importResult.parse_failed.length}} 行无法识别
         </div>
         <div v-if="importResult.import_failed&&importResult.import_failed.length" style="color:var(--danger);margin-top:4px">
-          ✗ {{importResult.import_failed.length}} 个导入失败
+          ✗ {{importResult.import_failed.length}} 个校验未过
         </div>
       </div>
-      <div class="row" style="justify-content:flex-end;margin-top:14px">
+      <div class="row" style="justify-content:flex-end;margin-top:16px">
         <button @click="showImport=false;importText='';importResult=null">关闭</button>
-        <button class="primary" @click="doImport" :disabled="importing">{{importing?'导入中...':'导入'}}</button>
+        <button class="primary" @click="doImport" :disabled="importing">{{importing?'导入中...':'解析并导入'}}</button>
       </div>
     </div>
   </div>
@@ -614,92 +1155,98 @@
   <!-- Token 编辑弹窗 -->
   <div v-if="tokenModal" class="modal-bg" @click.self="tokenModal=null">
     <div class="modal">
-      <h2>{{tokenForm.id?'编辑令牌':'新建令牌'}}</h2>
-      <label>备注</label><input v-model="tokenForm.label" placeholder="朋友A / 我-主力">
-      <label>限定地区 (留空=全部)</label>
-      <div class="row">
-        <label v-for="r in regionOpts" :key="r.v" style="display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer">
-          <input type="checkbox" :value="r.v" v-model="tokenForm.region_filter" style="width:auto"> {{flags[r.v]||''}} {{r.n}}
+      <div class="sheet-grip"></div>
+      <h2>{{tokenForm.id?'编辑订阅令牌':'新建订阅令牌'}}</h2>
+      <label>备注名称</label>
+      <input v-model="tokenForm.label" placeholder="如：国内朋友A / 我-主力">
+
+      <label>限定国家/地区 (留空 = 允许全部地区)</label>
+      <div class="row" style="gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
+        <label v-for="r in regionOpts" :key="r.v" style="display:inline-flex;align-items:center;gap:5px;margin:2px 0;cursor:pointer;color:var(--fg)">
+          <input type="checkbox" :value="r.v" v-model="tokenForm.region_filter"> {{flags[r.v]||''}} {{r.n}}
         </label>
       </div>
-      <label>限定具体节点 (留空=不限；勾选后仅下发所选节点，与地区取交集)</label>
-      <div v-if="nodes.length" style="max-height:130px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:6px 10px;background:var(--bg)">
+
+      <label>限定具体节点 (留空 = 不限；勾选后仅下发所选节点)</label>
+      <div v-if="nodes.length" style="max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg-elev)">
         <div class="row" style="gap:10px">
-          <label v-for="n in nodes" :key="n.id" style="display:inline-flex;align-items:center;gap:4px;margin:2px 0;cursor:pointer;color:var(--fg)">
-            <input type="checkbox" :value="n.id" v-model="tokenForm.node_filter" style="width:auto">
+          <label v-for="n in nodes" :key="n.id" style="display:inline-flex;align-items:center;gap:5px;margin:2px 0;cursor:pointer;color:var(--fg)">
+            <input type="checkbox" :value="n.id" v-model="tokenForm.node_filter">
             <span>{{flags[n.region]||''}}{{n.name}} <span class="muted">({{n.type}})</span></span>
           </label>
         </div>
       </div>
-      <div class="grid2">
-        <div><label>到期时间 (留空=永不)</label><input v-model="tokenForm.expire_at" type="datetime-local"></div>
-        <div><label>IP 数限制 (0=不限; 超过仅告警不阻断)</label><input v-model="tokenForm.ip_limit" type="number" min="0" step="1" placeholder="如 3"></div>
-        <div><label>流量额度 GB (0=不限, 仅客户端显示)</label><input v-model="tokenForm.traffic_limit_gb" type="number" min="0" step="1" placeholder="如 100"></div>
+
+      <div class="grid3">
+        <div><label>到期时间 (空=长期)</label><input v-model="tokenForm.expire_at" type="datetime-local"></div>
+        <div><label>IP 数告警上限 (0=不限)</label><input v-model="tokenForm.ip_limit" type="number" min="0" step="1" placeholder="如 3"></div>
+        <div><label>显示流量 GB (0=不限)</label><input v-model="tokenForm.traffic_limit_gb" type="number" min="0" step="1" placeholder="如 200"></div>
       </div>
       <div class="grid2">
-        <div><label>Include 正则 (只保留匹配名称, 留空=全部)</label><input v-model="tokenForm.include_regex" placeholder="日本|香港"></div>
-        <div><label>Exclude 正则 (剔除匹配名称)</label><input v-model="tokenForm.exclude_regex" placeholder="test|过期"></div>
+        <div><label>Include 正则 (仅保留匹配项)</label><input class="mono" v-model="tokenForm.include_regex" placeholder="日本|香港"></div>
+        <div><label>Exclude 正则 (剔除匹配项)</label><input class="mono" v-model="tokenForm.exclude_regex" placeholder="test|备用"></div>
       </div>
-      <div class="muted" style="font-size:10px;margin-top:4px">正则匹配 节点名+地区中文名，如 "日本" 可匹配 region=jp 或名称含"日本"的节点</div>
       <div class="row" style="justify-content:flex-end;margin-top:16px">
         <button @click="tokenModal=null">取消</button>
-        <button class="primary" @click="saveToken">保存</button>
+        <button class="primary" @click="saveToken">保存令牌</button>
       </div>
     </div>
   </div>
 
-  <!-- 订阅预览弹窗 (类 subconverter 进阶模式) -->
+  <!-- 订阅预览弹窗 -->
   <div v-if="showPreview" class="modal-bg" @click.self="showPreview=false">
-    <div class="modal" style="width:min(900px,95vw)">
-      <h2>订阅预览</h2>
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <h2>🔮 订阅实时预览沙盒</h2>
       <div class="grid2">
         <div>
-          <label>客户端</label>
+          <label>目标客户端格式</label>
           <select v-model="pv.target" @change="runPreview">
-            <option value="clash">Clash (Clash Verge)</option>
-            <option value="singbox">sing-box (SFI/SFA/Hiddify)</option>
-            <option value="clash-classic">Clash (老核)</option>
+            <option value="clash">Clash (Clash Verge / Mihomo)</option>
+            <option value="singbox">sing-box (SFI / SFA / Hiddify)</option>
+            <option value="clash-classic">Clash (Classic 老核展开)</option>
             <option value="stash">Stash (iOS)</option>
-            <option value="v2ray">Base64 (v2rayN/通用)</option>
-            <option value="clash-nodes">Clash 节点</option>
-            <option value="loon">Loon</option>
-            <option value="quanx">QuantumultX (圈X)</option>
-            <option value="shadowrocket">小火箭 (节点)</option>
-            <option value="shadowrocket-conf">小火箭 (配置)</option>
+            <option value="loon">Loon (完整配置)</option>
+            <option value="quanx">Quantumult X (完整配置)</option>
+            <option value="shadowrocket">Shadowrocket (节点列表)</option>
+            <option value="shadowrocket-conf">Shadowrocket (分流规则)</option>
+            <option value="v2ray">Base64 通用 (v2rayN/v2rayNG)</option>
+            <option value="clash-nodes">Clash 最小纯节点</option>
           </select>
         </div>
         <div>
-          <label>基于令牌 (留空=预览全部节点)</label>
+          <label>模拟令牌视角 (留空 = 全部启用节点)</label>
           <select v-model="pv.token" @change="runPreview">
-            <option value="">— 全部节点 —</option>
+            <option value="">— 预览全部启用节点 —</option>
             <option v-for="t in tokens" :key="t.id" :value="t.token">{{t.label||'(无备注)'}}</option>
           </select>
         </div>
-        <div><label>Include 正则 (临时)</label><input v-model="pv.include" @input="runPreviewDebounced" placeholder="日本|香港"></div>
-        <div><label>Exclude 正则 (临时)</label><input v-model="pv.exclude" @input="runPreviewDebounced" placeholder="test"></div>
+        <div><label>临时 Include 正则</label><input class="mono" v-model="pv.include" @input="runPreviewDebounced" placeholder="日本|香港"></div>
+        <div><label>临时 Exclude 正则</label><input class="mono" v-model="pv.exclude" @input="runPreviewDebounced" placeholder="test"></div>
       </div>
-      <div class="row" style="margin:10px 0;gap:14px">
-        <span class="muted">节点数:</span>
+      <div class="row" style="margin:12px 0;gap:8px">
+        <span class="muted" style="font-size:12px">各端可用节点:</span>
         <span v-for="(c,t) in pv.counts" :key="t" class="badge">{{t}}: {{c}}</span>
-        <span class="muted">| 过滤后总数: {{pv.total}}</span>
+        <span class="badge accent">当前命中: {{pv.total}}</span>
       </div>
-      <label>生成内容预览</label>
-      <textarea readonly :value="pv.content" rows="14" spellcheck="false"
-        style="width:100%;font-family:var(--mono);font-size:10px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:10px;white-space:pre;overflow:auto"></textarea>
-      <div class="row" style="justify-content:space-between;margin-top:12px">
-        <span class="muted" style="font-size:11px" v-if="pv.token">对应URL: {{previewUrl}}</span>
+      <textarea readonly :value="pv.content" rows="13" spellcheck="false" style="white-space:pre;overflow:auto"></textarea>
+      <div class="between" style="margin-top:14px;flex-wrap:wrap">
+        <span class="muted mono" style="font-size:11px;word-break:break-all" v-if="pv.token">{{previewUrl}}</span>
+        <span v-else></span>
         <div class="row">
-          <button class="sm" v-if="pv.token" @click="copyText(previewUrl)">复制URL</button>
+          <button class="sm soft" v-if="pv.token" @click="copyText(previewUrl)">复制带参 URL</button>
           <button @click="showPreview=false">关闭</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 模板编辑弹窗 -->
+  <!-- 订阅模板与版本时光机弹窗 -->
   <div v-if="showTpl" class="modal-bg" @click.self="showTpl=false">
-    <div class="modal" style="width:min(820px,94vw)">
-      <div class="between"><h2 style="margin:0">订阅模板</h2>
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <div class="between" style="flex-wrap:wrap;margin-bottom:8px">
+        <h2>📐 订阅分流模板</h2>
         <div class="row">
           <button class="sm" :class="tplTarget==='loon'?'primary':''" @click="loadTpl('loon')">Loon</button>
           <button class="sm" :class="tplTarget==='quanx'?'primary':''" @click="loadTpl('quanx')">圈X</button>
@@ -707,26 +1254,23 @@
           <button class="sm" :class="tplTarget==='shadowrocket'?'primary':''" @click="loadTpl('shadowrocket')">小火箭</button>
         </div>
       </div>
+      <p class="muted" style="font-size:12px;margin:6px 0 10px" v-if="tplTarget==='clash'">
+        Clash 模板必须保留 <code v-pre>{{PROXIES}}</code> 占位符；保存前自动执行 Mihomo 与 Classic 双模式静态语法校验。
+      </p>
+      <p class="muted" style="font-size:12px;margin:6px 0 10px" v-else-if="tplTarget==='shadowrocket'">
+        小火箭配置版占位符：<code v-pre>{{NODES}}</code> 与 <code v-pre>{{NODE_NAMES}}</code>。
+      </p>
+      <p class="muted" style="font-size:12px;margin:6px 0 10px" v-else>
+        必须保留 <code v-pre>{{NODES}}</code> 占位符；严禁包含 CA 私钥或证书密码字段。
+      </p>
+      <textarea v-model="tplContent" rows="16" spellcheck="false" style="white-space:pre"></textarea>
+      <div v-if="tplErr" style="color:var(--danger);margin-top:8px;font-size:12.5px">{{tplErr}}</div>
 
-      <!-- 模板文本编辑 -->
-      <template v-if="true">
-      <p class="muted" style="font-size:11px;margin:8px 0" v-if="tplTarget==='clash'">
-        Clash 占位符：<code v-pre>{{PROXIES}}</code> 填节点定义。地区组用 mihomo 的 <code>include-all: true</code> + <code>filter: 正则</code> 自动按名匹配(零维护)。<code>?target=clash</code> 走 mihomo，<code>?target=clash-classic</code> 自动展开为老核兼容格式。
-      </p>
-      <p class="muted" style="font-size:11px;margin:8px 0" v-else-if="tplTarget==='shadowrocket'">
-        小火箭(配置版)占位符：<code v-pre>{{NODES}}</code> 填节点行(URI 形式)，<code v-pre>{{NODE_NAMES}}</code> 填节点选择组成员。<code>?target=shadowrocket</code> 给纯节点(base64)，<code>?target=shadowrocket-conf</code> 给完整配置。
-      </p>
-      <p class="muted" style="font-size:11px;margin:8px 0" v-else>
-        节点会替换 <code v-pre>{{NODES}}</code> 占位符；其余的策略组/规则集原样保留。修改后保存即生效。
-      </p>
-      <textarea v-model="tplContent" rows="18" spellcheck="false"
-        style="width:100%;font-family:var(--mono);font-size:11px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:10px;white-space:pre"></textarea>
-      <div v-if="tplErr" style="color:var(--danger);margin-top:8px;font-size:12px">{{tplErr}}</div>
-      <div v-if="tplHistory.length" class="row" style="margin-top:10px;padding:8px 10px;background:var(--border2);border-radius:6px;justify-content:space-between">
+      <div v-if="tplHistory.length" class="between" style="margin-top:12px;padding:10px 12px;background:var(--border2);border-radius:10px;flex-wrap:wrap">
         <div class="row" style="flex:1;min-width:220px">
-          <span class="muted" style="font-size:11px;white-space:nowrap">🕒 历史版本 ({{tplHistory.length}}):</span>
-          <select v-model="selectedHistId" style="width:auto;max-width:340px;padding:3px 8px;font-size:11px">
-            <option value="">选择历史快照...</option>
+          <span class="muted" style="font-size:12px;white-space:nowrap">🕒 历史快照 ({{tplHistory.length}}):</span>
+          <select v-model="selectedHistId" style="width:auto;max-width:340px;height:32px;font-size:12px">
+            <option value="">选择历史版本回退...</option>
             <option v-for="h in tplHistory" :key="h.id" :value="h.id">#{{h.id}} · {{h.created_at}} · {{h.note||'自动备份'}} ({{h.size}}B)</option>
           </select>
         </div>
@@ -735,27 +1279,28 @@
           <button class="sm primary" :disabled="!selectedHistId" @click="rollbackHist">一键回滚生效</button>
         </div>
       </div>
-      <div class="row" style="justify-content:space-between;margin-top:14px">
-        <button class="sm" @click="resetTpl">恢复默认</button>
+
+      <div class="between" style="margin-top:16px">
+        <button class="sm danger" @click="resetTpl">恢复默认模板</button>
         <div class="row">
           <button @click="showTpl=false">关闭</button>
-          <button class="primary" @click="saveTpl">保存模板</button>
+          <button class="primary" @click="saveTpl">校验并保存</button>
         </div>
       </div>
-      </template>
     </div>
   </div>
 
-  <!-- 复制订阅弹窗 -->
+  <!-- 复制订阅与交付页弹窗 -->
   <div v-if="copyModal" class="modal-bg" @click.self="copyModal=null">
-    <div class="modal" style="width:min(620px,94vw)">
-      <h2>订阅链接 — {{copyModal.label||'(无备注)'}}</h2>
+    <div class="modal">
+      <div class="sheet-grip"></div>
+      <h2>🔗 订阅分发 — {{copyModal.label||'(无备注)'}}</h2>
 
-      <div style="margin:12px 0;padding:12px;border:1px solid var(--accent);border-radius:8px;background:var(--hover)">
-        <div class="between" style="margin-bottom:6px">
-          <span style="font-size:12px;font-weight:700;color:var(--accent)">🎁 朋友一键交付页 <span class="muted" style="font-weight:400;font-size:11px">(发这一条就够，自动识别苹果/安卓/电脑并引导导入)</span></span>
+      <div style="margin:14px 0;padding:14px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-soft)">
+        <div class="between" style="margin-bottom:8px;flex-wrap:wrap">
+          <span style="font-size:13px;font-weight:700;color:var(--accent)">🎁 朋友一键交付页 <span class="muted" style="font-weight:400;font-size:11.5px">(发这一条即可，自适应苹果/安卓/电脑)</span></span>
           <div class="row">
-            <a class="sm" :href="guideUrl(copyModal)" target="_blank" style="border:1px solid var(--border);padding:3px 8px;border-radius:6px;background:var(--border2);color:var(--fg);font-size:11px">打开预览 ↗</a>
+            <a class="btn-link sm" :href="guideUrl(copyModal)" target="_blank">打开预览 ↗</a>
             <button class="sm" @click="showQr(guideUrl(copyModal), (copyModal.label||'订阅')+' 交付页')">二维码</button>
             <button class="primary sm" @click="copyText(guideUrl(copyModal))">复制交付页</button>
           </div>
@@ -763,25 +1308,19 @@
         <div class="sublink">{{guideUrl(copyModal)}}</div>
       </div>
 
-      <!-- 📋 配置文件区 -->
-      <div style="margin:12px 0 6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;border-bottom:1px solid var(--border2);padding-bottom:6px">
-        📋 配置文件 <span style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0">(含策略组/规则, 适合首次导入或自动更新)</span>
-      </div>
-      <div v-for="fmt in formats.filter(f=>f.cat==='conf')" :key="fmt.t" style="margin-bottom:8px">
-        <div class="between" style="margin-bottom:3px">
-          <span style="font-size:12px">{{fmt.name}} <span class="muted" style="font-size:10px">{{fmt.clients}}</span></span>
+      <div style="margin:12px 0 8px;font-size:11.5px;font-weight:700;color:var(--muted)">📋 完整分流配置 (含策略组与国内外分流规则)</div>
+      <div v-for="fmt in formats.filter(f=>f.cat==='conf')" :key="fmt.t" style="margin-bottom:10px">
+        <div class="between" style="margin-bottom:4px">
+          <span style="font-size:12.5px;font-weight:600">{{fmt.name}} <span class="muted" style="font-weight:400;font-size:11.5px">· {{fmt.clients}}</span></span>
           <button class="sm" @click="copyText(subUrl(copyModal,fmt.t))">复制链接</button>
         </div>
         <div class="sublink">{{subUrl(copyModal,fmt.t)}}</div>
       </div>
 
-      <!-- 📡 节点订阅区 -->
-      <div style="margin:14px 0 6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;border-bottom:1px solid var(--border2);padding-bottom:6px">
-        📡 节点订阅 <span style="font-size:10px;font-weight:400;text-transform:none;letter-spacing:0">(纯节点列表，复制链接后在客户端导入)</span>
-      </div>
-      <div v-for="fmt in formats.filter(f=>f.cat==='node')" :key="fmt.t" style="margin-bottom:8px">
-        <div class="between" style="margin-bottom:3px">
-          <span style="font-size:12px">{{fmt.name}} <span class="muted" style="font-size:10px">{{fmt.clients}}</span></span>
+      <div style="margin:14px 0 8px;font-size:11.5px;font-weight:700;color:var(--muted)">📡 纯节点列表订阅</div>
+      <div v-for="fmt in formats.filter(f=>f.cat==='node')" :key="fmt.t" style="margin-bottom:10px">
+        <div class="between" style="margin-bottom:4px">
+          <span style="font-size:12.5px;font-weight:600">{{fmt.name}} <span class="muted" style="font-weight:400;font-size:11.5px">· {{fmt.clients}}</span></span>
           <div class="row">
             <button v-if="fmt.qr" class="sm" @click="showQr(subUrl(copyModal,fmt.t), fmt.name)">二维码</button>
             <button class="sm" @click="copyText(subUrl(copyModal,fmt.t))">复制链接</button>
@@ -798,113 +1337,123 @@
 
   <!-- 二维码弹窗 -->
   <div v-if="qrModal" class="modal-bg" @click.self="qrModal=null">
-    <div class="modal" style="width:auto;max-width:92vw;text-align:center">
-      <h2>{{qrModal.label}} 二维码</h2>
-      <p class="muted" style="font-size:11px;margin:6px 0 12px">客户端扫码导入节点</p>
-      <div v-html="qrModal.svg" style="display:inline-block;background:#fff;padding:14px;border-radius:8px"></div>
-      <div class="sublink" style="margin-top:12px;max-width:300px">{{qrModal.url}}</div>
-      <div class="row" style="justify-content:center;margin-top:12px">
-        <button class="sm" @click="copyText(qrModal.url)">复制链接</button>
+    <div class="modal" style="max-width:360px;text-align:center">
+      <div class="sheet-grip"></div>
+      <h2 style="justify-content:center">{{qrModal.label}}</h2>
+      <p class="muted" style="font-size:12px;margin:6px 0 14px">使用手机相机或代理客户端扫码</p>
+      <div v-html="qrModal.svg" style="display:inline-block;background:#fff;padding:14px;border-radius:12px"></div>
+      <div class="sublink" style="margin-top:12px">{{qrModal.url}}</div>
+      <div class="row" style="justify-content:center;margin-top:14px">
+        <button class="primary sm" @click="copyText(qrModal.url)">复制链接</button>
         <button class="sm" @click="qrModal=null">关闭</button>
       </div>
     </div>
   </div>
 
-  <!-- 访问详情弹窗 -->
+  <!-- 访问明细弹窗 -->
   <div v-if="accessModal" class="modal-bg" @click.self="accessModal=null">
-    <div class="modal" style="width:min(440px,92vw)">
-      <h2>访问信息 — {{accessModal.label||'(无备注)'}}</h2>
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-grip"></div>
+      <h2>📊 访问明细 — {{accessModal.label||'(无备注)'}}</h2>
       <table style="margin-top:10px">
         <tbody>
-          <tr><td class="muted" style="width:90px">访问次数</td><td>{{accessModal.access_count||0}} 次</td></tr>
-          <tr><td class="muted">最后访问</td><td>{{accessModal.last_access||'从未'}}</td></tr>
+          <tr><td class="muted" style="width:95px">累计拉取</td><td class="mono">{{accessModal.access_count||0}} 次</td></tr>
+          <tr><td class="muted">最后拉取</td><td class="mono">{{accessModal.last_access||'从未'}}</td></tr>
           <tr><td class="muted">最后 IP</td><td class="mono">{{accessModal.last_ip||'-'}}</td></tr>
-          <tr><td class="muted">客户端 UA</td><td style="font-size:11px;word-break:break-all">{{accessModal.last_ua||'-'}}</td></tr>
-          <tr v-if="accessIps.length"><td class="muted">IP 明细</td><td>
-            <div v-for="x in accessIps" :key="x.ip" class="mono" style="font-size:11px;margin-bottom:2px">
-              {{x.ip}} <span class="muted">({{x.hits}}次, 最后 {{x.last_seen}})</span>
+          <tr><td class="muted">客户端 UA</td><td class="mono" style="font-size:11.5px;word-break:break-all">{{accessModal.last_ua||'-'}}</td></tr>
+          <tr v-if="accessIps.length"><td class="muted">历史 IP</td><td>
+            <div v-for="x in accessIps" :key="x.ip" class="mono" style="font-size:11.5px;margin-bottom:3px">
+              {{x.ip}} <span class="muted">({{x.hits}}次 · {{x.last_seen}})</span>
             </div>
-            <span class="muted" style="font-size:10px">共 {{accessIps.length}} 个不同 IP<span v-if="accessModal.ip_limit">, 上限 {{accessModal.ip_limit}}</span></span>
+            <span class="muted" style="font-size:11px">共 {{accessIps.length}} 个不同 IP<span v-if="accessModal.ip_limit"> (告警上限 {{accessModal.ip_limit}})</span></span>
           </td></tr>
         </tbody>
       </table>
-      <p class="muted" style="font-size:10px;margin-top:10px">提示: 若长期 0 次, 可能朋友还没导入成功; IP 异常变动可能是链接泄露。</p>
-      <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <button class="sm" @click="accessModal=null">关闭</button>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button @click="accessModal=null">关闭</button>
       </div>
     </div>
   </div>
 
+  <!-- 部署推送 Token 弹窗 -->
   <div v-if="showPush" class="modal-bg" @click.self="showPush=false">
-    <div class="modal">
-      <h2>部署脚本推送 Token</h2>
-      <p class="muted" style="font-size:12px;margin-bottom:10px">在部署脚本里用此 token 调 /api/nodes/push，节点自动入库。</p>
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-grip"></div>
+      <h2>🔑 节点机部署推送 Token</h2>
+      <p class="muted" style="font-size:12px;margin:8px 0 12px">在节点机运行 menu.sh / reality.sh / xray_to_sub.sh 时填入此 PUSH_TOKEN，即可原子同步节点入库。</p>
       <div class="sublink">{{pushToken}}</div>
-      <button class="sm" style="margin-top:10px" @click="copyText(pushToken)">复制</button>
-      <div class="row" style="justify-content:flex-end;margin-top:14px"><button @click="showPush=false">关闭</button></div>
+      <div class="between" style="margin-top:14px">
+        <button class="primary sm" @click="copyText(pushToken)">复制 PUSH_TOKEN</button>
+        <button @click="showPush=false">关闭</button>
+      </div>
     </div>
   </div>
 
-  <!-- 备份弹窗 -->
+  <!-- 备份与恢复准备弹窗 -->
   <div v-if="showBackup" class="modal-bg" @click.self="showBackup=false">
-    <div class="modal">
-      <h2>数据库备份</h2>
-      <p class="muted" style="font-size:11px;margin:8px 0">
-        导出整个数据库(节点/令牌/模板)。文件含 uuid/密码等敏感信息，请妥善保管。
+    <div class="modal" style="max-width:480px">
+      <div class="sheet-grip"></div>
+      <h2>💾 数据库一致性快照</h2>
+      <p class="muted" style="font-size:12px;margin:8px 0 12px">
+        在线调用 SQLite Backup API 导出完整快照（含节点密钥、令牌与自定义模板），请妥善保管。
       </p>
-      <button class="primary" style="width:100%;margin-bottom:14px" @click="exportDb">↓ 导出数据库 (.db)</button>
-      <div style="border-top:1px solid var(--border2);padding-top:12px">
-        <label>恢复准备：上传 .db 文件，先校验并暂存</label>
+      <button class="primary" style="width:100%;margin-bottom:16px" @click="exportDb">↓ 下载当前数据库快照 (.db)</button>
+      <div style="border-top:1px solid var(--border);padding-top:14px">
+        <label style="margin-top:0">离线恢复预检：上传备份 .db 校验并暂存</label>
         <input type="file" accept=".db" @change="importDb" style="margin-top:6px">
-        <p v-if="restoreStage" style="overflow-wrap:anywhere">待恢复文件：data/{{restoreStage}}</p>
-        <p class="muted" style="font-size:10px;margin-top:6px">上传不会修改当前数据库；校验通过后，需在宿主机运行 restore.sh 停服务恢复。</p>
+        <p v-if="restoreStage" class="mono" style="margin-top:8px;color:var(--accent);font-size:12px;word-break:break-all">✓ 已校验暂存：data/{{restoreStage}}</p>
+        <p class="muted" style="font-size:11px;margin-top:6px">注：上传仅做安全校验，不直接覆盖现网库；需在宿主机执行 restore.sh 完成停服恢复。</p>
       </div>
-      <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <button class="sm" @click="showBackup=false">关闭</button>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button @click="showBackup=false">关闭</button>
       </div>
     </div>
   </div>
 
   <!-- 节点同步记录弹窗 -->
   <div v-if="showSyncLogs" class="modal-bg" @click.self="showSyncLogs=false">
-    <div class="modal" style="width:min(680px,94vw)">
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
       <div class="between" style="margin-bottom:10px">
-        <h2 style="margin:0">节点推送同步记录</h2>
+        <h2>🕒 节点机同步审计记录</h2>
         <button class="sm" @click="openSyncLogs">↻ 刷新</button>
       </div>
-      <p class="muted" style="font-size:11px;margin-bottom:10px">记录各节点机脚本 (push_to_sub.sh / xray_to_sub.sh) 及粘贴导入的最近 50 次原子同步结果。</p>
-      <div v-if="!syncLogs.length" class="muted" style="text-align:center;padding:24px">暂无同步记录（下次节点机推送后自动产生）</div>
+      <p class="muted" style="font-size:12px;margin-bottom:12px">记录各节点机脚本 (push_to_sub.sh / xray_to_sub.sh) 及粘贴导入的最近 50 次原子同步摘要。</p>
+      <div v-if="!syncLogs.length" class="muted" style="text-align:center;padding:28px">暂无同步记录（下次节点机推送后自动产生）</div>
       <div v-else style="max-height:55vh;overflow:auto">
         <table>
-          <thead><tr><th>时间 (UTC)</th><th>来源标识 (source_id)</th><th>模式</th><th>总数</th><th>新增/更新/停用</th></tr></thead>
+          <thead><tr><th>时间 (UTC)</th><th>来源标识 (source_id)</th><th>模式</th><th>总数</th><th>新增 / 更新 / 停用</th></tr></thead>
           <tbody>
             <tr v-for="lg in syncLogs" :key="lg.id">
-              <td class="mono muted" style="font-size:11px">{{lg.created_at}}</td>
+              <td class="mono muted" style="font-size:11.5px">{{lg.created_at}}</td>
               <td class="mono" style="font-weight:600">{{lg.source_id}}</td>
               <td><span class="badge">{{lg.mode}}</span></td>
               <td class="mono">{{lg.total_count}}</td>
-              <td class="mono" style="font-size:11px">
-                <span style="color:var(--accent)">+{{lg.created_count}}</span> /
+              <td class="mono" style="font-size:12px">
+                <span class="stat-ok">+{{lg.created_count}}</span> /
                 <span>↻{{lg.updated_count}}</span> /
-                <span :style="lg.deactivated?'color:var(--warn)':''">-{{lg.deactivated}}</span>
+                <span :class="lg.deactivated?'stat-warn':''">-{{lg.deactivated}}</span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
       <div class="row" style="justify-content:flex-end;margin-top:14px">
-        <button class="sm" @click="showSyncLogs=false">关闭</button>
+        <button @click="showSyncLogs=false">关闭</button>
       </div>
     </div>
   </div>
 
-  <!-- 改密码弹窗 -->
+  <!-- 修改密码弹窗 -->
   <div v-if="showPw" class="modal-bg" @click.self="showPw=false">
-    <div class="modal">
-      <h2>修改管理员密码</h2>
-      <label>新密码 (至少8位)</label><input type="password" v-model="newPw">
-      <div class="row" style="justify-content:flex-end;margin-top:14px">
-        <button @click="showPw=false">取消</button><button class="primary" @click="changePw">保存</button>
+    <div class="modal" style="max-width:400px">
+      <div class="sheet-grip"></div>
+      <h2>🔒 修改管理员密码</h2>
+      <label>新密码 (至少 8 位)</label>
+      <input type="password" v-model="newPw" @keyup.enter="changePw" placeholder="输入新强密码...">
+      <div class="row" style="justify-content:flex-end;margin-top:16px">
+        <button @click="showPw=false">取消</button>
+        <button class="primary" @click="changePw">确认更新</button>
       </div>
     </div>
   </div>
@@ -915,74 +1464,104 @@
 <script>
 const {createApp} = Vue;
 createApp({
-  data(){return{
-    isAdmin:false, loginPw:'', loginErr:'',
-    nodes:[], tokens:[], pushToken:'',
-
-    nodeModal:null, nodeForm:{}, nodeErr:'', nodeParamsStr:'',
-    showImport:false, importText:'', importResult:null, importing:false,
-    selectedNodes:[], bulkBusy:false,
-    collapsedRegions:{},
-    tokenModal:null, tokenForm:{},
-    copyModal:null, showPush:false, showPw:false, newPw:'',
-    qrModal:null, accessModal:null, accessIps:[], showBackup:false, restoreStage:null, validateResult:null, healthChecked:false,
-    showTpl:false, tplTarget:'loon', tplContent:'', tplErr:'', tplHistory:[], selectedHistId:'', clashRules:[],
-    showSyncLogs:false, syncLogs:[],
-    showPreview:false, pv:{target:'clash',token:'',include:'',exclude:'',content:'',counts:{},total:0}, pvTimer:null,
-    toast:'', toastErr:false,
-    theme: localStorage.getItem('theme') || 'auto',
-    logoSvg: `<svg width="22" height="22" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><circle cx="6" cy="16" r="3.2" fill="var(--accent)"/><circle cx="25" cy="7" r="2.6" fill="var(--accent2)"/><circle cx="25" cy="16" r="2.6" fill="var(--accent2)"/><circle cx="25" cy="25" r="2.6" fill="var(--accent2)"/><path d="M8.5 15L22.5 7.5M9 16h13M8.5 17L22.5 24.5" stroke="var(--accent)" stroke-width="1.6" fill="none" opacity=".7"/></svg>`,
-    flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',other:'🌐'},
-    subBase: location.origin,
-    regionOpts:[{v:'jp',n:'日本'},{v:'hk',n:'香港'},{v:'us',n:'美国'},{v:'sg',n:'新加坡'},
-      {v:'kr',n:'韩国'},{v:'au',n:'澳洲'},{v:'nz',n:'新西兰'},{v:'tw',n:'台湾'},
-      {v:'uk',n:'英国'},{v:'de',n:'德国'},{v:'other',n:'其他'}],
-    formats:[
-      {t:'clash',       name:'Clash',         clients:'Clash Verge / mihomo', cat:'conf'},
-      {t:'singbox',     name:'sing-box',      clients:'SFI / SFA / Hiddify',  cat:'conf'},
-      {t:'clash-classic',name:'Clash (老核)', clients:'旧版 Clash 内核',      cat:'conf'},
-      {t:'loon',        name:'Loon',          clients:'完整配置导入',          cat:'conf'},
-      {t:'quanx',       name:'QuantumultX',   clients:'圈X 完整配置',          cat:'conf'},
-      {t:'shadowrocket-conf',name:'小火箭(配置)',clients:'完整配置导入',       cat:'conf'},
-      {t:'stash',       name:'Stash',         clients:'iOS Stash 配置导入',     cat:'conf'},
-      {t:'v2ray',       name:'Base64 通用',   clients:'v2rayN 链接导入',        cat:'node', qr:true},
-      {t:'shadowrocket',name:'小火箭(节点)',  clients:'Shadowrocket',          cat:'node', qr:true},
-      {t:'clash-nodes', name:'Clash 节点',    clients:'Clash 节点导入',        cat:'node', qr:true},
-    ],
-    paramsTemplates:{
-      reality:'{"uuid":"","flow":"xtls-rprx-vision","pbk":"","sid":"","sni":"","fp":"chrome","network":"tcp"}',
-      hysteria2:'{"password":"","sni":"www.bing.com","insecure":true}',
-      tuic:'{"uuid":"","password":"","sni":"www.bing.com","alpn":"h3","congestion":"bbr","insecure":true}',
-      vmess:'{"uuid":"","alterId":0,"network":"ws","path":"/","host":"","tls":true,"sni":""}',
-      shadowsocks:'{"method":"chacha20-poly1305","password":""}',
-      trojan:'{"password":"","sni":"","network":"tcp"}',
-      vless:'{"uuid":"","network":"ws","path":"/","host":"","tls":true,"sni":""}',
-    },
-  }},
+  data(){
+    let savedTheme = localStorage.getItem('sm_theme') || localStorage.getItem('theme') || 'system';
+    if(savedTheme === 'auto') savedTheme = 'system';
+    return {
+      isAdmin:false, loginPw:'', loginErr:'',
+      nodes:[], tokens:[], pushToken:'',
+      searchQuery:'',
+      nodeModal:null, nodeForm:{}, nodeErr:'', nodeParamsStr:'',
+      showImport:false, importText:'', importResult:null, importing:false,
+      selectedNodes:[], bulkBusy:false,
+      collapsedRegions:{},
+      tokenModal:null, tokenForm:{},
+      copyModal:null, showPush:false, showPw:false, newPw:'',
+      qrModal:null, accessModal:null, accessIps:[], showBackup:false, restoreStage:null, validateResult:null, healthChecked:false,
+      showTpl:false, tplTarget:'loon', tplContent:'', tplErr:'', tplHistory:[], selectedHistId:'',
+      showSyncLogs:false, syncLogs:[],
+      showPreview:false, pv:{target:'clash',token:'',include:'',exclude:'',content:'',counts:{},total:0}, pvTimer:null,
+      toast:'', toastErr:false,
+      theme: savedTheme,
+      accent: localStorage.getItem('sm_accent') || 'emerald',
+      accents:[
+        {v:'emerald', n:'翡翠极光'},
+        {v:'ocean',   n:'深空星海'},
+        {v:'amber',   n:'曜石流金'},
+        {v:'neon',    n:'赛博霓虹'},
+      ],
+      logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#161d2e"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.12)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="3.8" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="var(--accent)"/><circle cx="42" cy="18" r="4" fill="var(--accent2)"/><circle cx="42" cy="46" r="4" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="#ffffff"/></svg>`,
+      flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',other:'🌐'},
+      subBase: location.origin,
+      regionOpts:[{v:'jp',n:'日本'},{v:'hk',n:'香港'},{v:'us',n:'美国'},{v:'sg',n:'新加坡'},
+        {v:'kr',n:'韩国'},{v:'au',n:'澳洲'},{v:'nz',n:'新西兰'},{v:'tw',n:'台湾'},
+        {v:'uk',n:'英国'},{v:'de',n:'德国'},{v:'other',n:'其他'}],
+      formats:[
+        {t:'clash',            name:'Clash',         clients:'Clash Verge / Mihomo', cat:'conf'},
+        {t:'singbox',          name:'sing-box',      clients:'SFI / SFA / Hiddify',  cat:'conf'},
+        {t:'clash-classic',    name:'Clash (老核)',  clients:'旧版 Clash 展开格式',  cat:'conf'},
+        {t:'stash',            name:'Stash',         clients:'iOS Stash 完整配置',   cat:'conf'},
+        {t:'loon',             name:'Loon',          clients:'配置 → URL 下载配置',  cat:'conf'},
+        {t:'quanx',            name:'Quantumult X',  clients:'配置文件 → 下载',      cat:'conf'},
+        {t:'shadowrocket-conf',name:'小火箭 (规则)', clients:'Shadowrocket 分流配置',cat:'conf'},
+        {t:'v2ray',            name:'Base64 通用',   clients:'v2rayN / v2rayNG',     cat:'node', qr:true},
+        {t:'shadowrocket',     name:'小火箭 (节点)', clients:'Shadowrocket 节点列表',cat:'node', qr:true},
+        {t:'clash-nodes',      name:'Clash 纯节点',  clients:'最小化节点配置',       cat:'node', qr:true},
+      ],
+      paramsTemplates:{
+        reality:'{"uuid":"","flow":"xtls-rprx-vision","pbk":"","sid":"","sni":"","fp":"chrome","network":"tcp"}',
+        hysteria2:'{"password":"","sni":"www.bing.com","insecure":true}',
+        tuic:'{"uuid":"","password":"","sni":"www.bing.com","alpn":"h3","congestion":"bbr","insecure":true}',
+        vmess:'{"uuid":"","alterId":0,"network":"ws","path":"/","host":"","tls":true,"sni":""}',
+        shadowsocks:'{"method":"chacha20-ietf-poly1305","password":""}',
+        trojan:'{"password":"","sni":"","network":"tcp"}',
+        vless:'{"uuid":"","network":"ws","path":"/","host":"","tls":true,"sni":""}',
+      },
+    };
+  },
   computed:{
-    themeIcon(){ return this.theme==='auto'?'🌓':(this.theme==='light'?'☀️':'🌙'); },
-    themeLabel(){ return this.theme==='auto'?'跟随系统':(this.theme==='light'?'亮色':'暗色'); },
+    /* 显示当前所处模式状态 (对齐星映 Nebula 规范) */
+    themeIcon(){ return this.theme==='system'?'⚙️':(this.theme==='light'?'☀️':'🌙'); },
+    themeLabel(){ return this.theme==='system'?'自动':(this.theme==='light'?'浅色':'深色'); },
     paramsHint(){
       const t=this.nodeForm.type;
-      return t&&this.paramsTemplates[t] ? '模板: '+this.paramsTemplates[t] : '';
+      return t&&this.paramsTemplates[t] ? '参考模板: '+this.paramsTemplates[t] : '';
+    },
+    enabledNodesCount(){
+      return this.nodes.filter(n=>n.enabled && n.source_active!==0).length;
+    },
+    allRegionCount(){
+      return new Set(this.nodes.filter(n=>n.enabled && n.source_active!==0).map(n=>n.region||'other')).size;
+    },
+    activeTokensCount(){
+      return this.tokens.filter(t=>t.enabled && !t.expired).length;
+    },
+    alertCount(){
+      const tokAlerts = this.tokens.filter(t=>t.expired || t.expiring || t.ip_over).length;
+      const nodeAlerts = this.nodes.filter(n=>n.source_active===0).length;
+      return tokAlerts + nodeAlerts;
+    },
+    filteredNodes(){
+      const q = (this.searchQuery || '').trim().toLowerCase();
+      if(!q) return this.nodes;
+      return this.nodes.filter(n => {
+        const rn = (this.regionOpts.find(o=>o.v===n.region)||{}).n || '';
+        const hay = `${n.name||''} ${n.server||''} ${n.type||''} ${n.note||''} ${n.port||''} ${n.region||''} ${rn}`.toLowerCase();
+        return hay.includes(q);
+      });
     },
     nodesByRegion(){
-      // 按 regionOpts 顺序分组, 有节点的地区才显示
       const groups = [];
       const order = this.regionOpts.map(o=>o.v);
       const regionNodes = {};
-      for(const n of this.nodes){
+      for(const n of this.filteredNodes){
         const r = n.region||'other';
         if(!regionNodes[r]) regionNodes[r]=[];
         regionNodes[r].push(n);
       }
-      // 按 regionOpts 顺序排, 不在列表的地区追加到末尾
       const seen = new Set();
       for(const r of order){
-        if(regionNodes[r]){
-          groups.push({region:r, nodes:regionNodes[r]});
-          seen.add(r);
-        }
+        if(regionNodes[r]){ groups.push({region:r, nodes:regionNodes[r]}); seen.add(r); }
       }
       for(const r of Object.keys(regionNodes)){
         if(!seen.has(r)) groups.push({region:r, nodes:regionNodes[r]});
@@ -999,23 +1578,60 @@ createApp({
   },
   watch:{
     'nodeForm.type'(t){
-      // 新增时切换类型自动填模板
       if(!this.nodeForm.id && this.paramsTemplates[t]){ this.nodeParamsStr=this.paramsTemplates[t]; }
     }
   },
-  mounted(){ this.applyTheme(); this.checkMe(); },
+  mounted(){
+    this.applyTheme();
+    this.applyAccent();
+    this.checkMe();
+    window.addEventListener('keydown', this.onGlobalKey);
+  },
+  beforeUnmount(){
+    window.removeEventListener('keydown', this.onGlobalKey);
+  },
   methods:{
+    onGlobalKey(e){
+      if(e.key === 'Escape'){
+        if(this.qrModal){ this.qrModal=null; return; }
+        if(this.validateResult){ this.validateResult=null; return; }
+        if(this.accessModal){ this.accessModal=null; return; }
+        if(this.copyModal){ this.copyModal=null; return; }
+        if(this.nodeModal){ this.nodeModal=null; return; }
+        if(this.tokenModal){ this.tokenModal=null; return; }
+        if(this.showImport){ this.showImport=false; return; }
+        if(this.showPreview){ this.showPreview=false; return; }
+        if(this.showTpl){ this.showTpl=false; return; }
+        if(this.showSyncLogs){ this.showSyncLogs=false; return; }
+        if(this.showPush){ this.showPush=false; return; }
+        if(this.showBackup){ this.showBackup=false; return; }
+        if(this.showPw){ this.showPw=false; return; }
+      }
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if(e.key === '/' && !['input','textarea','select'].includes(tag) && this.isAdmin){
+        e.preventDefault();
+        if(this.$refs.searchInput) this.$refs.searchInput.focus();
+      }
+    },
     applyTheme(){
       const el=document.documentElement;
-      if(this.theme==='auto'){ el.removeAttribute('data-theme'); }
+      if(this.theme==='system'){ el.removeAttribute('data-theme'); }
       else{ el.setAttribute('data-theme',this.theme); }
     },
     cycleTheme(){
-      const order=['auto','light','dark'];
+      const order=['system','light','dark'];
       this.theme=order[(order.indexOf(this.theme)+1)%3];
-      localStorage.setItem('theme',this.theme);
+      localStorage.setItem('sm_theme',this.theme);
       this.applyTheme();
-      this.showToast('主题: '+this.themeLabel);
+      this.showToast('已切换主题: '+this.themeLabel);
+    },
+    applyAccent(){
+      document.documentElement.setAttribute('data-accent', this.accent);
+    },
+    setAccent(a){
+      this.accent = a;
+      localStorage.setItem('sm_accent', a);
+      this.applyAccent();
     },
     async api(url,opts={}){
       opts.headers={'Content-Type':'application/json',...(opts.headers||{})};
@@ -1024,17 +1640,18 @@ createApp({
       if(r.status===401){ this.isAdmin=false; }
       const ct=r.headers.get('content-type')||'';
       const body=ct.includes('json')?await r.json():await r.text();
-      if(!r.ok) throw (body.error||body||'error');
+      if(!r.ok) throw (body.error||body||'请求失败');
       return body;
     },
-    showToast(m,err){ this.toast=m; this.toastErr=!!err; setTimeout(()=>this.toast='',1800); },
+    showToast(m,err){ this.toast=m; this.toastErr=!!err; setTimeout(()=>this.toast='',2000); },
     regionName(r){ const n=(this.regionOpts.find(o=>o.v===r)||{}).n || r; return (this.flags[r]||'')+' '+n; },
     async checkMe(){
       try{ const m=await this.api('/api/me'); this.isAdmin=m.is_admin; if(m.is_admin) this.loadAll(); }catch(e){}
     },
     async login(){
       this.loginErr='';
-      try{ await this.api('/api/login',{method:'POST',body:JSON.stringify({password:this.loginPw})});
+      try{
+        await this.api('/api/login',{method:'POST',body:JSON.stringify({password:this.loginPw})});
         this.isAdmin=true; this.loginPw=''; this.loadAll();
       }catch(e){ this.loginErr=String(e); }
     },
@@ -1046,7 +1663,7 @@ createApp({
     async loadNodes(){ this.nodes=await this.api('/api/admin/nodes'); },
     async loadTokens(){ this.tokens=await this.api('/api/admin/tokens'); },
     async loadPushToken(){ try{ this.pushToken=(await this.api('/api/push-token')).push_token; }catch(e){} },
-    // 节点
+
     openNode(n){
       this.nodeErr='';
       if(n){ this.nodeForm={...n}; this.nodeParamsStr=JSON.stringify(n.params,null,2); }
@@ -1056,43 +1673,46 @@ createApp({
     async saveNode(){
       this.nodeErr='';
       let params;
-      try{ params=JSON.parse(this.nodeParamsStr); }catch(e){ this.nodeErr='参数JSON格式错误'; return; }
+      try{ params=JSON.parse(this.nodeParamsStr); }catch(e){ this.nodeErr='参数 JSON 格式错误'; return; }
       const payload={...this.nodeForm,params};
       try{
         if(this.nodeForm.id){
           await this.api('/api/admin/nodes/'+this.nodeForm.id,{method:'PUT',body:JSON.stringify(payload)});
-          // 本地更新这一条(避免全量重载), 保存即时跟手
-          await this.loadNodes();
         }else{
           await this.api('/api/admin/nodes',{method:'POST',body:JSON.stringify(payload)});
-          this.loadNodes();  // 新增需拿后端生成的id/isp等, 仍重载
         }
-        this.nodeModal=null; this.showToast('已保存');
+        await this.loadNodes();
+        this.nodeModal=null; this.showToast('节点已保存');
       }catch(e){ this.nodeErr=String(e); }
     },
-    async delNode(n){ if(!confirm('删除节点 '+n.name+'？DNS 解析会保留。'))return;
-      await this.api('/api/admin/nodes/'+n.id,{method:'DELETE'}); this.loadNodes(); this.showToast('已删除'); },
+    async delNode(n){
+      if(!confirm('删除节点 '+n.name+'？Cloudflare DNS 解析会保留。'))return;
+      await this.api('/api/admin/nodes/'+n.id,{method:'DELETE'});
+      this.loadNodes(); this.showToast('已删除');
+    },
     toggleRegion(r){
       this.collapsedRegions = {...this.collapsedRegions, [r]: !this.collapsedRegions[r]};
     },
-    selectAll(){ this.selectedNodes=this.nodes.map(n=>n.id); },
-    selectByRegion(region){ if(!region)return;
+    selectAll(){ this.selectedNodes=this.filteredNodes.map(n=>n.id); },
+    selectByRegion(region){
+      if(!region)return;
       const ids=this.nodes.filter(n=>n.region===region).map(n=>n.id);
       const existing=new Set(this.selectedNodes);
       ids.forEach(id=>existing.add(id));
       this.selectedNodes=[...existing];
       this.showToast(`已选中 ${ids.length} 个${this.regionName(region)}节点`);
     },
-    selectByType(type){ if(!type)return;
+    selectByType(type){
+      if(!type)return;
       const ids=this.nodes.filter(n=>n.type===type).map(n=>n.id);
       const existing=new Set(this.selectedNodes);
       ids.forEach(id=>existing.add(id));
       this.selectedNodes=[...existing];
-      this.showToast(`已选中 ${ids.length} 个${type}节点`);
+      this.showToast(`已选中 ${ids.length} 个 ${type} 节点`);
     },
     async bulkDelete(){
       if(!this.selectedNodes.length)return;
-      if(!confirm(`确认删除选中的 ${this.selectedNodes.length} 个节点？此操作不可撤销，DNS 解析会保留。`))return;
+      if(!confirm(`确认删除选中的 ${this.selectedNodes.length} 个节点？DNS 解析会保留。`))return;
       this.bulkBusy=true;
       try{
         await this.api('/api/admin/nodes/bulk-delete',{method:'POST',body:JSON.stringify({ids:this.selectedNodes})});
@@ -1119,24 +1739,24 @@ createApp({
       this.bulkBusy=true;
       try{
         await this.api('/api/admin/nodes/bulk-update',{method:'POST',body:JSON.stringify({ids:this.selectedNodes,region:region})});
-        this.showToast(`已将 ${this.selectedNodes.length} 个节点改为 ${rn}`);
+        this.showToast(`已改为 ${rn}`);
         await this.loadNodes();
       }catch(e){ this.showToast(String(e),true); }
       finally{ this.bulkBusy=false; }
     },
     async doImport(){
-      if(!this.importText.trim()){ this.showToast('请粘贴链接',true); return; }
+      if(!this.importText.trim()){ this.showToast('请粘贴节点链接',true); return; }
       if(this.importing) return;
       this.importing=true;
       try{
         const r=await this.api('/api/admin/nodes/import',{method:'POST',body:JSON.stringify({text:this.importText})});
         this.importResult=r;
         if(r.total>0) await this.loadNodes();
-        this.showToast(`导入成功: 新增${r.created} 更新${r.updated}`);
+        this.showToast(`导入完成: 新增 ${r.created} / 更新 ${r.updated}`);
       }catch(e){ this.showToast(String(e),true); }
       finally{ this.importing=false; }
     },
-    // token
+
     openToken(t){
       if(t) this.tokenForm={...t, node_filter:[...(t.node_filter||[])], region_filter:[...(t.region_filter||[])],
         include_regex:t.include_regex||'', exclude_regex:t.exclude_regex||'',
@@ -1154,37 +1774,45 @@ createApp({
       try{
         if(this.tokenForm.id){
           await this.api('/api/admin/tokens/'+this.tokenForm.id,{method:'PUT',body:JSON.stringify(p)});
-          const i=this.tokens.findIndex(x=>x.id===this.tokenForm.id);
-          if(i>=0) this.tokens[i]={...this.tokens[i],...p};
         }else{
           await this.api('/api/admin/tokens',{method:'POST',body:JSON.stringify(p)});
-          this.loadTokens();  // 新建需后端生成的token串
         }
-        this.tokenModal=null; this.showToast('已保存');
-      }catch(e){ this.showToast(String(e)); }
+        await this.loadTokens();
+        this.tokenModal=null; this.showToast('令牌已保存');
+      }catch(e){ this.showToast(String(e),true); }
     },
     async toggleToken(t){
       await this.api('/api/admin/tokens/'+t.id+'/toggle',{method:'POST',body:JSON.stringify({enabled:!t.enabled})});
-      t.enabled=!t.enabled;  // 本地翻转, 不全量重载
+      t.enabled=!t.enabled;
     },
-    async delToken(t){ if(!confirm('删除令牌?'))return; await this.api('/api/admin/tokens/'+t.id,{method:'DELETE'}); this.loadTokens(); this.showToast('已删除'); },
-    // 复制订阅
+    async delToken(t){
+      if(!confirm(`确认删除令牌「${t.label||'无备注'}」？`))return;
+      await this.api('/api/admin/tokens/'+t.id,{method:'DELETE'});
+      this.loadTokens(); this.showToast('令牌已删除');
+    },
     copySub(t){ this.copyModal=t; },
+    guideUrl(t){ return `${this.subBase}/sub/${t.token}/guide`; },
     subUrl(t,fmt){ return `${this.subBase}/sub/${t.token}?target=${fmt}`; },
+    async rotateToken(t){
+      if(!confirm(`确认重置「${t.label||'无备注'}」的订阅链接？\n重置后旧链接立即失效(404)，备注与节点筛选条件完整保留。`)) return;
+      try{
+        const r=await this.api('/api/admin/tokens/'+t.id+'/rotate',{method:'POST'});
+        t.token=r.token; t.access_count=0; t.ip_count=0; t.ip_over=false; t.last_access=null;
+        this.showToast('已生成新订阅链接，旧链接已作废');
+      }catch(e){ this.showToast(String(e),true); }
+    },
     async showAccess(t){
       this.accessModal=t; this.accessIps=[];
       try{ const r=await this.api('/api/admin/tokens/'+t.id+'/ips'); this.accessIps=r.ips||[]; }catch(e){}
     },
     async validateConfig(){
-      try{
-        this.validateResult=await this.api('/api/admin/validate');
-      }catch(e){ this.showToast('检测失败: '+e,true); }
+      try{ this.validateResult=await this.api('/api/admin/validate'); }
+      catch(e){ this.showToast('检测失败: '+e,true); }
     },
     async healthCheck(){
-      this.showToast('正在检测节点活性...');
+      this.showToast('正在并发探测节点端口活性...');
       try{
         const r=await this.api('/api/admin/nodes/healthcheck',{method:'POST',body:JSON.stringify({})});
-        // 把活性结果合并到节点列表(列表状态点显示真实可达性)
         const map={};
         r.results.forEach(x=>{ map[x.id]={alive:x.alive,latency:x.latency_ms}; });
         this.nodes.forEach(n=>{
@@ -1192,51 +1820,56 @@ createApp({
           if(h){ n._alive=h.alive; n._latency=h.latency; }
         });
         this.healthChecked=true;
-        this.showToast(`检测完成: ${r.alive}/${r.total-r.skipped} 个 TCP 端口可达，${r.skipped} 个 UDP 节点未检测`);
+        this.showToast(`探测完成: ${r.alive}/${r.total-r.skipped} 个 TCP 可达 (${r.skipped} 个 UDP 跳过)`);
       }catch(e){ this.showToast('活性检测失败: '+e,true); }
     },
     exportDb(){
-      // 直接开新窗口下载(带cookie鉴权)
       window.open('/api/admin/backup/export', '_blank');
-      this.showToast('开始下载备份');
+      this.showToast('已触发快照下载');
     },
     async importDb(e){
       const file=e.target.files[0];
       if(!file) return;
-      if(!confirm('上传此文件进行恢复校验？当前数据库不会改变。')){ e.target.value=''; return; }
+      if(!confirm('上传此备份文件做离线恢复校验？当前运行数据库不会被修改。')){ e.target.value=''; return; }
       const fd=new FormData();
       fd.append('file', file);
       try{
         const r=await fetch('/api/admin/backup/import',{method:'POST',body:fd,credentials:'same-origin'});
         const j=await r.json();
-        if(r.ok && j.staged){ this.restoreStage=j.filename; this.showToast('校验通过，文件已暂存；尚未恢复'); }
-        else this.showToast(j.error||'恢复失败',true);
+        if(r.ok && j.staged){ this.restoreStage=j.filename; this.showToast('校验通过，已安全暂存'); }
+        else this.showToast(j.error||'校验未通过',true);
       }catch(err){ this.showToast(String(err),true); }
       e.target.value='';
     },
-    copyText(txt){ navigator.clipboard.writeText(txt).then(()=>this.showToast('已复制')); },
+    copyText(txt){
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(txt).then(()=>this.showToast('已复制到剪贴板'));
+      }else{
+        const ta=document.createElement('textarea');
+        ta.value=txt; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+        this.showToast('已复制到剪贴板');
+      }
+    },
     showQr(url, label){
       try{
-        const qr=qrcode(0,'M');
-        qr.addData(url);
-        qr.make();
-        // 固定尺寸(不用scalable, 否则SVG无宽高渲染成0)
+        const qr=qrcode(0,'M'); qr.addData(url); qr.make();
         const svg=qr.createSvgTag({cellSize:5,margin:2});
         this.qrModal={url, label, svg};
       }catch(e){ this.showToast('二维码生成失败: '+e,true); }
     },
     async changePw(){
-      try{ await this.api('/api/change-password',{method:'POST',body:JSON.stringify({new_password:this.newPw})});
-        this.showPw=false; this.newPw=''; this.showToast('密码已更新');
-      }catch(e){ this.showToast(String(e)); }
+      try{
+        await this.api('/api/change-password',{method:'POST',body:JSON.stringify({new_password:this.newPw})});
+        this.showPw=false; this.newPw=''; this.showToast('管理员密码已更新');
+      }catch(e){ this.showToast(String(e),true); }
     },
-    // 模板
-    openTemplates(){ this.showTpl=true; this.loadTpl('loon'); },
     async openSyncLogs(){
       this.showSyncLogs=true;
       try{ const d=await this.api('/api/admin/sync-logs'); this.syncLogs=d.logs||[]; }
       catch(e){ this.showToast(String(e),true); }
     },
+    openTemplates(){ this.showTpl=true; this.loadTpl('loon'); },
     async loadTpl(target){
       this.tplTarget=target; this.tplErr=''; this.selectedHistId='';
       try{
@@ -1249,14 +1882,14 @@ createApp({
       try{
         const d=await this.api('/api/admin/templates/'+this.tplTarget,{method:'PUT',body:JSON.stringify({content:this.tplContent})});
         this.tplHistory=d.history||[]; this.selectedHistId='';
-        this.showToast('校验通过，模板已保存');
+        this.showToast('沙盒校验通过，模板已保存');
       }catch(e){ this.tplErr=String(e); }
     },
     async resetTpl(){
-      if(!confirm('恢复 '+this.tplTarget+' 默认模板? (当前版本会自动存入历史记录)'))return;
+      if(!confirm('恢复 '+this.tplTarget+' 默认纯净模板？当前内容将自动存入历史版本。'))return;
       try{
         await this.api('/api/admin/templates/'+this.tplTarget+'/reset',{method:'POST'});
-        await this.loadTpl(this.tplTarget); this.showToast('已恢复默认');
+        await this.loadTpl(this.tplTarget); this.showToast('已恢复默认模板');
       }catch(e){ this.showToast(String(e),true); }
     },
     async previewHist(){
@@ -1264,7 +1897,7 @@ createApp({
       try{
         const d=await this.api(`/api/admin/templates/${this.tplTarget}/history/${this.selectedHistId}`);
         this.tplContent=d.content; this.tplErr='';
-        this.showToast('已载入历史版本 #'+this.selectedHistId+'，点「保存模板」或「一键回滚」生效');
+        this.showToast('已载入历史快照 #'+this.selectedHistId);
       }catch(e){ this.showToast(String(e),true); }
     },
     async rollbackHist(){
@@ -1276,23 +1909,6 @@ createApp({
         this.showToast('已回滚并生效');
       }catch(e){ this.tplErr=String(e); }
     },
-    // Clash 规则映射
-    async loadClashRules(){
-      this.tplTarget='clashrules';
-      try{ const d=await this.api('/api/admin/clash-rules'); this.clashRules=d.rules; }
-      catch(e){ this.showToast(String(e)); }
-    },
-    async saveClashRules(){
-      try{ const d=await this.api('/api/admin/clash-rules',{method:'PUT',body:JSON.stringify({rules:this.clashRules})});
-        this.showToast('规则已保存('+d.count+'条)');
-      }catch(e){ this.showToast(String(e)); }
-    },
-    async resetClashRules(){
-      if(!confirm('恢复默认 Clash 规则?'))return;
-      try{ await this.api('/api/admin/clash-rules/reset',{method:'POST'}); this.loadClashRules(); this.showToast('已恢复默认'); }
-      catch(e){ this.showToast(String(e)); }
-    },
-    // 订阅预览
     openPreview(){ this.showPreview=true; this.runPreview(); },
     async runPreview(){
       try{
@@ -1304,7 +1920,7 @@ createApp({
     },
     runPreviewDebounced(){
       clearTimeout(this.pvTimer);
-      this.pvTimer=setTimeout(()=>this.runPreview(),400);
+      this.pvTimer=setTimeout(()=>this.runPreview(),350);
     },
   }
 }).mount('#app');

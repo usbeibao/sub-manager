@@ -1,10 +1,10 @@
-"""Browser-friendly onboarding guide page for non-technical friends."""
+"""Cinema Glass v2.4 onboarding guide page for non-technical friends."""
 import html
 import json
 
 
 def is_browser_guide_request(req):
-    """仅当明确无 target 参数、Accept 要求 HTML 且 UA 为纯浏览器(不含代理客户端特征)时返回引导页。"""
+    """仅当无 target 参数、Accept 含 text/html 且 UA 为纯浏览器(不含代理客户端标识)时展示引导页。"""
     if req.args.get("target") or req.args.get("raw") == "1":
         return False
     if req.args.get("guide") == "1":
@@ -15,8 +15,8 @@ def is_browser_guide_request(req):
     ua = (req.headers.get("User-Agent") or "").lower()
     client_kws = (
         "clash", "mihomo", "meta", "loon", "quantumult", "shadowrocket",
-        "v2ray", "stash", "surge", "sing-box", "singbox", "hiddify",
-        "nekobox", "surfboard", "subconverter", "sub-store", "curl/", "wget/", "python-",
+        "v2ray", "stash", "surge", "sing-box", "singbox", "sfi/", "sfa/", "sfm/",
+        "hiddify", "nekobox", "surfboard", "subconverter", "sub-store", "curl/", "wget/", "python-",
     )
     if any(k in ua for k in client_kws):
         return False
@@ -32,13 +32,13 @@ def render_guide_html(base_url, tok, status, counts):
     if status == "expired":
         exp_text = html.escape(tok.get("expire_at") or "已到期")
         return f"""<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{safe_label} - 订阅已到期</title>
 <style>
-body{{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0d1117;color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}}
-.card{{max-width:420px;width:100%;background:#161b22;border:1px solid #30363d;border-radius:14px;padding:28px;text-align:center}}
-.badge{{display:inline-block;background:rgba(218,54,51,.15);color:#f85149;border:1px solid rgba(248,81,73,.4);padding:4px 12px;border-radius:20px;font-size:13px;margin-bottom:14px}}
-h1{{font-size:18px;margin:0 0 8px}} p{{color:#8b949e;font-size:14px;line-height:1.6;margin:0}}
+body{{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#090d16;background-image:radial-gradient(70% 50% at 50% -10%,rgba(239,68,68,.18),transparent 70%);color:#eef2ff;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}}
+.card{{max-width:420px;width:100%;background:rgba(20,27,45,.82);backdrop-filter:blur(18px);border:1px solid rgba(148,163,184,.18);border-radius:18px;padding:30px 24px;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.45)}}
+.badge{{display:inline-block;background:rgba(239,68,68,.14);color:#ef4444;padding:4px 14px;border-radius:999px;font-size:12.5px;font-weight:600;margin-bottom:14px}}
+h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:1.6;margin:0}}
 </style></head><body><div class="card">
 <div class="badge">订阅已到期</div>
 <h1>{safe_label}</h1>
@@ -54,13 +54,13 @@ h1{{font-size:18px;margin:0 0 8px}} p{{color:#8b949e;font-size:14px;line-height:
         "urls": {
             "clash": f"{sub_root}?target=clash",
             "clashClassic": f"{sub_root}?target=clash-classic",
+            "singbox": f"{sub_root}/singbox.json",
             "stash": f"{sub_root}/stash.yaml",
             "loon": f"{sub_root}/loon.lcf",
             "quanx": f"{sub_root}/quanx.conf",
             "srNodes": f"{sub_root}?target=shadowrocket",
             "srConf": f"{sub_root}/shadowrocket.conf",
             "v2ray": f"{sub_root}?target=v2ray",
-            "singbox": f"{sub_root}/singbox.json",
         },
     }
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
@@ -69,48 +69,86 @@ h1{{font-size:18px;margin:0 0 8px}} p{{color:#8b949e;font-size:14px;line-height:
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>{safe_label} · 一键导入指南</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{safe_label} · 一键接入指南</title>
+<script id="sm-early-theme">
+(function(){{
+  try {{
+    var t = localStorage.getItem('sm_guide_theme') || 'system';
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  }} catch (e) {{}}
+}})();
+</script>
 <script src="/vendor/qrcode.js"></script>
 <style>
-:root{{--bg:#0d1117;--card:#161b22;--border:#30363d;--fg:#e6edf3;--muted:#8b949e;--accent:#2f9e6e;--blue:#1f6feb;--warn:#d29922}}
-@media(prefers-color-scheme:light){{:root{{--bg:#f6f8fa;--card:#ffffff;--border:#d0d7de;--fg:#1f2328;--muted:#656d76;--accent:#1a7f4b;--blue:#0969da;--warn:#9a6700}}}}
+:root{{
+  --bg:#090d16;--card:rgba(20,27,45,.78);--solid:#141b2d;--border:rgba(148,163,184,.16);
+  --fg:#eef2ff;--muted:#8b9bb4;--accent:#10b981;--blue:#0ea5e9;--warn:#f59e0b;
+  --grad:linear-gradient(135deg,#10b981 0%,#059669 55%,#0ea5e9 100%);
+  --aurora:radial-gradient(75% 50% at 50% -8%,rgba(16,185,129,.20),rgba(14,165,233,.07) 55%,transparent 100%);
+}}
+:root[data-theme="light"]{{
+  --bg:#f4f7fb;--card:rgba(255,255,255,.88);--solid:#ffffff;--border:rgba(15,23,42,.11);
+  --fg:#0f172a;--muted:#64748b;--accent:#059669;--blue:#0284c7;--warn:#d97706;
+}}
+@media(prefers-color-scheme:light){{
+  :root:not([data-theme="dark"]):not([data-theme="light"]){{
+    --bg:#f4f7fb;--card:rgba(255,255,255,.88);--solid:#ffffff;--border:rgba(15,23,42,.11);
+    --fg:#0f172a;--muted:#64748b;--accent:#059669;--blue:#0284c7;--warn:#d97706;
+  }}
+}}
 *{{box-sizing:border-box;margin:0;padding:0}}
-body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.55;padding:18px 14px 40px}}
+body{{
+  background-color:var(--bg);background-image:var(--aurora);background-repeat:no-repeat;
+  color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:14px;line-height:1.55;padding:16px 14px calc(36px + env(safe-area-inset-bottom));min-height:100vh;
+}}
 .wrap{{max-width:640px;margin:0 auto}}
-.wx-tip{{background:rgba(210,153,34,.15);border:1px solid var(--warn);color:var(--fg);padding:10px 14px;border-radius:10px;margin-bottom:14px;font-size:13px;display:none}}
-.hero{{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}}
-.hero-top{{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}}
-.title{{font-size:18px;font-weight:700}}
-.pill{{font-size:12px;padding:3px 10px;border-radius:20px;background:rgba(47,158,110,.15);color:var(--accent);font-weight:600}}
-.meta{{margin-top:10px;color:var(--muted);font-size:12px;display:flex;gap:14px;flex-wrap:wrap}}
-.tabs{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}}
-.tab{{padding:9px 6px;text-align:center;background:var(--card);border:1px solid var(--border);border-radius:10px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);transition:.15s}}
-.tab.active{{border-color:var(--accent);color:var(--fg);background:rgba(47,158,110,.1)}}
-.card{{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}}
-.card-hd{{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}}
+.wx-tip{{background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.45);color:var(--fg);padding:11px 14px;border-radius:12px;margin-bottom:14px;font-size:13px;display:none}}
+.hero{{background:var(--card);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 12px 32px rgba(0,0,0,.18)}}
+.hero-top{{display:flex;justify-content:space-between;align-items:center;gap:10px}}
+.brand{{display:flex;align-items:center;gap:10px}}
+.title{{font-size:17px;font-weight:700}}
+.pill{{font-size:11.5px;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,.15);color:var(--accent);font-weight:600}}
+.theme-btn{{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--fg);font-size:12px;font-weight:600;cursor:pointer}}
+.meta{{margin-top:12px;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);font-size:12.5px;display:flex;gap:14px;flex-wrap:wrap}}
+.tabs{{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;background:var(--card);border:1px solid var(--border);border-radius:13px;margin-bottom:14px}}
+.tab{{padding:9px 6px;text-align:center;border-radius:9px;cursor:pointer;font-weight:600;font-size:13px;color:var(--muted);transition:.15s}}
+.tab.active{{background:var(--grad);color:#fff;box-shadow:0 4px 12px rgba(16,185,129,.25)}}
+.card{{background:var(--card);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:15px;padding:16px;margin-bottom:12px}}
+.card-hd{{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px}}
 .card-title{{font-size:15px;font-weight:700}}
-.tag{{font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(31,111,235,.12);color:var(--blue)}}
+.tag{{font-size:11px;padding:2px 9px;border-radius:999px;background:rgba(14,165,233,.14);color:var(--blue);font-weight:600;white-space:nowrap}}
 .desc{{color:var(--muted);font-size:12.5px;margin-bottom:12px}}
 .desc b{{color:var(--fg)}}
 .btns{{display:flex;gap:8px;flex-wrap:wrap}}
-.btn{{display:inline-flex;align-items:center;justify-content:center;padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;transition:.15s}}
-.btn.pri{{background:var(--accent);border-color:var(--accent);color:#fff}}
-.btn.blue{{background:var(--blue);border-color:var(--blue);color:#fff}}
-.step-box{{border-top:1px dashed var(--border);padding-top:10px;margin-top:10px}}
-.note{{font-size:12px;color:var(--muted);margin-top:14px;text-align:center}}
-.toast{{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;padding:8px 18px;border-radius:8px;font-size:13px;display:none;z-index:99}}
-.modal-bg{{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:90;padding:16px}}
-.modal{{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;text-align:center;max-width:320px;width:100%}}
+.btn{{display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--border);background:var(--solid);color:var(--fg);font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;transition:.15s}}
+.btn.pri{{background:var(--grad);border-color:transparent;color:#fff}}
+.btn.blue{{background:linear-gradient(135deg,#0ea5e9,#2563eb);border-color:transparent;color:#fff}}
+.step-box{{border-top:1px dashed var(--border);padding-top:11px;margin-top:11px}}
+.note{{font-size:12px;color:var(--muted);margin-top:16px;text-align:center}}
+.toast{{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--grad);color:#fff;font-weight:600;padding:9px 20px;border-radius:999px;font-size:13px;display:none;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.35)}}
+.modal-bg{{position:fixed;inset:0;background:rgba(3,7,18,.68);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;z-index:90;padding:16px}}
+.modal{{background:var(--solid);border:1px solid var(--border);border-radius:18px;padding:22px;text-align:center;max-width:320px;width:100%}}
+@media(max-width:640px){{
+  .modal-bg{{align-items:flex-end;padding:0}}
+  .modal{{max-width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(24px + env(safe-area-inset-bottom))}}
+}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div id="wxTip" class="wx-tip">↗ 检测到微信/QQ内置浏览器：如需点击「一键导入」直接唤起软件，请点右上角 <b>···</b> 选择<b>在默认浏览器中打开</b>；或直接点击下方「复制链接」手动粘贴。</div>
+  <div id="wxTip" class="wx-tip">↗ 检测到微信/QQ内置浏览器：如需点击「一键导入」直接唤起软件，请点右上角 <b>···</b> 选择<b>在默认浏览器中打开</b>；或点击「复制链接」去客户端粘贴。</div>
   <div class="hero">
     <div class="hero-top">
-      <div class="title" id="subTitle"></div>
-      <span class="pill" id="statusPill">可用</span>
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="16" fill="#141b2d" stroke="rgba(255,255,255,.14)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="#10b981" stroke-width="3.8" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="#10b981"/><circle cx="42" cy="18" r="4" fill="#0ea5e9"/><circle cx="42" cy="46" r="4" fill="#0ea5e9"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="#fff"/></svg>
+        <div>
+          <div class="title" id="subTitle"></div>
+          <span class="pill">订阅有效 · 导入即用</span>
+        </div>
+      </div>
+      <button class="theme-btn" id="themeBtn" onclick="cycleGuideTheme()">⚙️ 自动</button>
     </div>
     <div class="meta" id="metaInfo"></div>
   </div>
@@ -123,15 +161,15 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
 
   <div id="panel-ios" class="os-panel" style="display:none">
     <div class="card">
-      <div class="card-hd"><span class="card-title">Shadowrocket (小火箭)</span><span class="tag">推荐 · 分两步点按</span></div>
-      <div class="desc">小火箭需分别导入<b>节点</b>与<b>分流规则</b>，按顺序点下面两个按钮即可自动配齐：</div>
+      <div class="card-hd"><span class="card-title">Shadowrocket (小火箭)</span><span class="tag">推荐 · 按顺序点两步</span></div>
+      <div class="desc">小火箭需分别导入<b>节点</b>与<b>分流规则</b>，依次点按下方两个按钮即可自动配齐：</div>
       <div class="btns">
         <a class="btn pri" id="srStep1" href="#">① 一键导入节点</a>
         <button class="btn" onclick="copyUrl('srNodes')">复制节点链接</button>
         <button class="btn" onclick="openQr('srNodes','小火箭节点订阅')">二维码</button>
       </div>
       <div class="step-box">
-        <div class="desc" style="margin-bottom:8px">节点添加后，再点第 ② 步下载分流配置，并在小火箭「配置」页点击该远程配置选<b>使用配置</b>：</div>
+        <div class="desc" style="margin-bottom:8px">节点添加后，点第 ② 步下载分流配置，并在小火箭底部「配置」页点击该项选<b>使用配置</b>：</div>
         <div class="btns">
           <a class="btn blue" id="srStep2" href="#">② 一键导入分流规则</a>
           <button class="btn" onclick="copyUrl('srConf')">复制规则链接</button>
@@ -150,7 +188,7 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
 
     <div class="card">
       <div class="card-hd"><span class="card-title">Loon</span><span class="tag">完整配置导入</span></div>
-      <div class="desc">复制下方链接 → 打开 Loon 底部<b>「配置」</b>→ 点击<b>「从 URL 下载配置」</b>粘贴保存。<br>⚠️ 切勿贴在“节点订阅”里，否则自带的分流规则不会生效。</div>
+      <div class="desc">复制下方链接 → 打开 Loon 底部<b>「配置」</b>→ 点击<b>「从 URL 下载配置」</b>粘贴保存。<br>⚠️ 请勿贴在“节点订阅”入口，否则自带分流规则不生效。</div>
       <div class="btns">
         <button class="btn pri" onclick="copyUrl('loon')">复制 Loon 完整配置链接</button>
       </div>
@@ -163,6 +201,7 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
         <button class="btn pri" onclick="copyUrl('quanx')">复制 圈X 完整配置链接</button>
       </div>
     </div>
+
     <div class="card">
       <div class="card-hd"><span class="card-title">sing-box (iOS / macOS)</span><span class="tag">免费开源 · 全协议</span></div>
       <div class="desc">App Store 免费客户端（需外区 Apple ID），原生支持 REALITY / Hy2 / TUIC：</div>
@@ -185,20 +224,21 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
     </div>
 
     <div class="card">
-      <div class="card-hd"><span class="card-title">v2rayNG</span><span class="tag">纯节点订阅</span></div>
-      <div class="desc">复制链接 → 打开 v2rayNG 左上角菜单 → <b>「订阅分组设置」</b>→ 右上角加号粘贴并更新订阅：</div>
-      <div class="btns">
-        <button class="btn pri" onclick="copyUrl('v2ray')">复制通用订阅链接</button>
-        <button class="btn" onclick="openQr('v2ray','v2rayNG 订阅')">二维码</button>
-      </div>
-    </div>
-    <div class="card">
       <div class="card-hd"><span class="card-title">sing-box / Hiddify / NekoBox</span><span class="tag">新一代全协议内核</span></div>
       <div class="desc">支持 REALITY / Hysteria2 / TUIC 全协议与自动分流，点击一键导入远程配置：</div>
       <div class="btns">
         <a class="btn pri" id="sbAndBtn" href="#">⚡ 一键导入 sing-box</a>
         <button class="btn" onclick="copyUrl('singbox')">复制 JSON 链接</button>
         <button class="btn" onclick="openQr('singbox','sing-box 订阅')">二维码</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd"><span class="card-title">v2rayNG</span><span class="tag">纯节点订阅</span></div>
+      <div class="desc">复制链接 → 打开 v2rayNG 左上角菜单 → <b>「订阅分组设置」</b>→ 右上角加号粘贴并更新订阅：</div>
+      <div class="btns">
+        <button class="btn pri" onclick="copyUrl('v2ray')">复制通用订阅链接</button>
+        <button class="btn" onclick="openQr('v2ray','v2rayNG 订阅')">二维码</button>
       </div>
     </div>
   </div>
@@ -214,36 +254,52 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
     </div>
 
     <div class="card">
+      <div class="card-hd"><span class="card-title">sing-box / Hiddify (Win & Mac)</span><span class="tag">全协议 JSON 配置</span></div>
+      <div class="desc">适合使用 sing-box 图形客户端或 Hiddify 的桌面端用户：</div>
+      <div class="btns">
+        <a class="btn pri" id="sbPcBtn" href="#">⚡ 一键导入 sing-box</a>
+        <button class="btn" onclick="copyUrl('singbox')">复制 JSON 链接</button>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="card-hd"><span class="card-title">v2rayN (Windows)</span><span class="tag">纯节点订阅</span></div>
       <div class="desc">复制链接 → 打开 v2rayN 顶部<b>「订阅分组」→「订阅分组设置」</b>→ 添加地址后点击「更新全部订阅(不通过代理)」：</div>
       <div class="btns">
         <button class="btn pri" onclick="copyUrl('v2ray')">复制 v2rayN 订阅链接</button>
       </div>
     </div>
-    <div class="card">
-      <div class="card-hd"><span class="card-title">sing-box / Hiddify (Win & Mac)</span><span class="tag">全协议 JSON 配置</span></div>
-      <div class="desc">适合使用 sing-box 图形客户端或 Hiddify 的电脑用户：</div>
-      <div class="btns">
-        <a class="btn pri" id="sbPcBtn" href="#">⚡ 一键导入 sing-box</a>
-        <button class="btn" onclick="copyUrl('singbox')">复制 JSON 链接</button>
-      </div>
-    </div>
   </div>
 
-  <div class="note">提示：日常若遇个别节点维护，在客户端内点击「更新订阅」即可同步最新节点。</div>
+  <div class="note">提示：日常若遇个别节点维护，在客户端内点击「更新订阅」即可同步最新节点列表。</div>
 </div>
 
 <div id="qrBg" class="modal-bg" onclick="if(event.target===this)this.style.display='none'">
   <div class="modal">
-    <div style="font-weight:700;margin-bottom:10px" id="qrTitle">扫码导入</div>
-    <div id="qrBox" style="display:inline-block;background:#fff;padding:12px;border-radius:8px"></div>
-    <div style="margin-top:12px"><button class="btn" onclick="document.getElementById('qrBg').style.display='none'">关闭</button></div>
+    <div style="font-weight:700;margin-bottom:12px" id="qrTitle">扫码导入</div>
+    <div id="qrBox" style="display:inline-block;background:#fff;padding:14px;border-radius:12px"></div>
+    <div style="margin-top:14px"><button class="btn" onclick="document.getElementById('qrBg').style.display='none'">关闭</button></div>
   </div>
 </div>
 <div id="toast" class="toast">已复制到剪贴板</div>
 
 <script>
 const DATA = """ + data_json + r""";
+function renderGuideThemeBtn(){
+  const cur = localStorage.getItem('sm_guide_theme') || 'system';
+  const btn = document.getElementById('themeBtn');
+  if(!btn) return;
+  btn.textContent = cur==='system' ? '⚙️ 自动' : (cur==='light' ? '☀️ 浅色' : '🌙 深色');
+}
+function cycleGuideTheme(){
+  const order = ['system','light','dark'];
+  const cur = localStorage.getItem('sm_guide_theme') || 'system';
+  const next = order[(order.indexOf(cur)+1)%3];
+  localStorage.setItem('sm_guide_theme', next);
+  if(next==='system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', next);
+  renderGuideThemeBtn();
+}
 function b64Url(s){
   return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
@@ -275,13 +331,14 @@ function setTab(os){
   document.getElementById('panel-'+os).style.display='block';
 }
 (function init(){
+  renderGuideThemeBtn();
   document.getElementById('subTitle').textContent = DATA.label;
   const meta = [];
-  meta.push('可用节点: ' + (DATA.counts.clash || 0) + ' 个');
+  meta.push('📡 可用节点: ' + (DATA.counts.clash || 0) + ' 个');
   if(DATA.expireAt){
-    meta.push('到期时间: ' + DATA.expireAt.replace('T',' ') + (DATA.daysLeft!=null ? ' (剩 '+DATA.daysLeft+' 天)' : ''));
+    meta.push('⏳ 到期: ' + DATA.expireAt.replace('T',' ') + (DATA.daysLeft!=null ? ' (剩 '+DATA.daysLeft+' 天)' : ''));
   }else{
-    meta.push('有效期: 长期有效');
+    meta.push('♾ 有效期: 长期有效');
   }
   document.getElementById('metaInfo').innerHTML = meta.map(x=>'<span>'+x+'</span>').join('');
 
