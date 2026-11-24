@@ -35,6 +35,7 @@ def fmt_host(host):
 # loon/quanx 对 hy2/tuic 支持不稳, 保守只给 reality 系
 CLIENT_SUPPORT = {
     "clash":       {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},
+    "singbox":     {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},
     "clash-classic": {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},
     "stash":       {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},
     "clash-nodes": {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},

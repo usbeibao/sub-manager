@@ -17,6 +17,7 @@
 | 客户端 | `target` 参数 | 支持协议 | 导入方式 |
 | :--- | :--- | :--- | :--- |
 | **Clash Verge / Mihomo** | `clash` | REALITY / Hy2 / TUIC / VMess / SS / Trojan | 订阅栏直接导入完整配置 |
+| **sing-box / Hiddify** | `singbox` | REALITY / Hy2 / TUIC / VMess / SS / Trojan | 原生 JSON 配置（SFI/SFA/SFM 一键导入） |
 | **Clash 旧核 / Stash** | `clash-classic` / `stash` | 同上 | 自动展开动态分组为显式列表 |
 | **Loon** | `loon` | REALITY / Hy2 / VMess / SS / Trojan *(过滤 TUIC)* | 配置 → 从 URL 下载完整配置 |
 | **Quantumult X** | `quanx` | REALITY / VMess / SS / Trojan *(过滤 Hy2/TUIC)* | 配置文件 → 下载完整配置 |

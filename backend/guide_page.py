@@ -60,6 +60,7 @@ h1{{font-size:18px;margin:0 0 8px}} p{{color:#8b949e;font-size:14px;line-height:
             "srNodes": f"{sub_root}?target=shadowrocket",
             "srConf": f"{sub_root}/shadowrocket.conf",
             "v2ray": f"{sub_root}?target=v2ray",
+            "singbox": f"{sub_root}/singbox.json",
         },
     }
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
@@ -162,6 +163,14 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
         <button class="btn pri" onclick="copyUrl('quanx')">复制 圈X 完整配置链接</button>
       </div>
     </div>
+    <div class="card">
+      <div class="card-hd"><span class="card-title">sing-box (iOS / macOS)</span><span class="tag">免费开源 · 全协议</span></div>
+      <div class="desc">App Store 免费客户端（需外区 Apple ID），原生支持 REALITY / Hy2 / TUIC：</div>
+      <div class="btns">
+        <a class="btn pri" id="sbIosBtn" href="#">⚡ 一键导入 sing-box</a>
+        <button class="btn" onclick="copyUrl('singbox')">复制配置链接</button>
+      </div>
+    </div>
   </div>
 
   <div id="panel-android" class="os-panel" style="display:none">
@@ -183,6 +192,15 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
         <button class="btn" onclick="openQr('v2ray','v2rayNG 订阅')">二维码</button>
       </div>
     </div>
+    <div class="card">
+      <div class="card-hd"><span class="card-title">sing-box / Hiddify / NekoBox</span><span class="tag">新一代全协议内核</span></div>
+      <div class="desc">支持 REALITY / Hysteria2 / TUIC 全协议与自动分流，点击一键导入远程配置：</div>
+      <div class="btns">
+        <a class="btn pri" id="sbAndBtn" href="#">⚡ 一键导入 sing-box</a>
+        <button class="btn" onclick="copyUrl('singbox')">复制 JSON 链接</button>
+        <button class="btn" onclick="openQr('singbox','sing-box 订阅')">二维码</button>
+      </div>
+    </div>
   </div>
 
   <div id="panel-pc" class="os-panel" style="display:none">
@@ -200,6 +218,14 @@ body{{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSys
       <div class="desc">复制链接 → 打开 v2rayN 顶部<b>「订阅分组」→「订阅分组设置」</b>→ 添加地址后点击「更新全部订阅(不通过代理)」：</div>
       <div class="btns">
         <button class="btn pri" onclick="copyUrl('v2ray')">复制 v2rayN 订阅链接</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><span class="card-title">sing-box / Hiddify (Win & Mac)</span><span class="tag">全协议 JSON 配置</span></div>
+      <div class="desc">适合使用 sing-box 图形客户端或 Hiddify 的电脑用户：</div>
+      <div class="btns">
+        <a class="btn pri" id="sbPcBtn" href="#">⚡ 一键导入 sing-box</a>
+        <button class="btn" onclick="copyUrl('singbox')">复制 JSON 链接</button>
       </div>
     </div>
   </div>
@@ -266,6 +292,10 @@ function setTab(os){
   document.getElementById('stashBtn').href = 'stash://install-config?url=' + encodeURIComponent(DATA.urls.stash) + '&name=' + encName;
   document.getElementById('srStep1').href = 'shadowrocket://add/sub://' + b64Url(DATA.urls.srNodes) + '?remark=' + encName;
   document.getElementById('srStep2').href = 'shadowrocket://config/add/' + DATA.urls.srConf;
+  const sbScheme = 'sing-box://import-remote-profile?url=' + encodeURIComponent(DATA.urls.singbox) + '#' + encName;
+  document.getElementById('sbIosBtn').href = sbScheme;
+  document.getElementById('sbAndBtn').href = sbScheme;
+  document.getElementById('sbPcBtn').href = sbScheme;
 
   const ua = navigator.userAgent || '';
   if(/MicroMessenger|QQ\//i.test(ua)){

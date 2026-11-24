@@ -659,6 +659,7 @@
           <label>客户端</label>
           <select v-model="pv.target" @change="runPreview">
             <option value="clash">Clash (Clash Verge)</option>
+            <option value="singbox">sing-box (SFI/SFA/Hiddify)</option>
             <option value="clash-classic">Clash (老核)</option>
             <option value="stash">Stash (iOS)</option>
             <option value="v2ray">Base64 (v2rayN/通用)</option>
@@ -940,6 +941,7 @@ createApp({
       {v:'uk',n:'英国'},{v:'de',n:'德国'},{v:'other',n:'其他'}],
     formats:[
       {t:'clash',       name:'Clash',         clients:'Clash Verge / mihomo', cat:'conf'},
+      {t:'singbox',     name:'sing-box',      clients:'SFI / SFA / Hiddify',  cat:'conf'},
       {t:'clash-classic',name:'Clash (老核)', clients:'旧版 Clash 内核',      cat:'conf'},
       {t:'loon',        name:'Loon',          clients:'完整配置导入',          cat:'conf'},
       {t:'quanx',       name:'QuantumultX',   clients:'圈X 完整配置',          cat:'conf'},

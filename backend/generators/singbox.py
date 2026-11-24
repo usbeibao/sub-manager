@@ -1,0 +1,254 @@
+"""
+sing-box 客户端 JSON 配置生成器 (SFI / SFA / SFM / Hiddify / NekoBox)
+全协议支持: REALITY / Hysteria2 / TUIC / VLESS / VMess / Trojan / Shadowsocks
+采用 sing-box 1.11+ 现代路由与二进制 .srs 规则集结构，国内直连 + 广告拦截 + 自动测速分组。
+"""
+import json
+from .common import node_display_name, region_label, sort_regions
+
+SRS_BASE = "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@sing"
+CHECK_URL = "http://www.gstatic.com/generate_204"
+
+
+def node_to_outbound(n, counter=None):
+    p = n.get("params") or {}
+    t = n.get("type")
+    tag = node_display_name(n, counter)
+    server = n["server"]
+    port = int(n["port"])
+
+    if t == "reality":
+        ob = {
+            "type": "vless",
+            "tag": tag,
+            "server": server,
+            "server_port": port,
+            "uuid": p["uuid"],
+            "tls": {
+                "enabled": True,
+                "server_name": p.get("sni", ""),
+                "utls": {"enabled": True, "fingerprint": p.get("fp", "chrome")},
+                "reality": {
+                    "enabled": True,
+                    "public_key": p.get("pbk", ""),
+                    "short_id": p.get("sid", ""),
+                },
+            },
+        }
+        if p.get("flow"):
+            ob["flow"] = p["flow"]
+        if p.get("network") == "grpc":
+            ob["transport"] = {"type": "grpc", "service_name": p.get("serviceName", "grpc")}
+        return ob
+
+    if t == "vless":
+        ob = {"type": "vless", "tag": tag, "server": server, "server_port": port, "uuid": p["uuid"]}
+        if p.get("flow"):
+            ob["flow"] = p["flow"]
+        if p.get("tls"):
+            ob["tls"] = {"enabled": True, "server_name": p.get("sni", "")}
+        if p.get("network") == "ws":
+            ob["transport"] = {
+                "type": "ws",
+                "path": p.get("path", "/"),
+                "headers": {"Host": p.get("host", "")} if p.get("host") else {},
+            }
+        return ob
+
+    if t == "vmess":
+        ob = {
+            "type": "vmess",
+            "tag": tag,
+            "server": server,
+            "server_port": port,
+            "uuid": p["uuid"],
+            "security": p.get("security", "auto"),
+            "alter_id": int(p.get("alterId", 0)),
+        }
+        if p.get("tls"):
+            ob["tls"] = {"enabled": True, "server_name": p.get("sni", "")}
+        if p.get("network") == "ws":
+            ob["transport"] = {
+                "type": "ws",
+                "path": p.get("path", "/"),
+                "headers": {"Host": p.get("host", "")} if p.get("host") else {},
+            }
+        return ob
+
+    if t in ("hysteria2", "hy2"):
+        ob = {
+            "type": "hysteria2",
+            "tag": tag,
+            "server": server,
+            "server_port": port,
+            "password": p.get("password", ""),
+            "tls": {
+                "enabled": True,
+                "server_name": p.get("sni", ""),
+                "alpn": ["h3"],
+                "insecure": bool(p.get("insecure", False)),
+            },
+        }
+        if p.get("obfs"):
+            ob["obfs"] = {"type": p["obfs"], "password": p.get("obfs_pass", "")}
+        return ob
+
+    if t == "tuic":
+        return {
+            "type": "tuic",
+            "tag": tag,
+            "server": server,
+            "server_port": port,
+            "uuid": p.get("uuid", ""),
+            "password": p.get("password", ""),
+            "congestion_control": p.get("congestion", "bbr"),
+            "udp_relay_mode": "native",
+            "tls": {
+                "enabled": True,
+                "server_name": p.get("sni", ""),
+                "alpn": [p.get("alpn", "h3")],
+                "insecure": bool(p.get("insecure", False)),
+            },
+        }
+
+    if t in ("shadowsocks", "ss"):
+        return {
+            "type": "shadowsocks",
+            "tag": tag,
+            "server": server,
+            "server_port": port,
+            "method": p["method"],
+            "password": p["password"],
+        }
+
+    if t == "trojan":
+        ob = {
+            "type": "trojan",
+            "tag": tag,
+            "server": server,
+            "server_port": port,
+            "password": p["password"],
+            "tls": {"enabled": True, "server_name": p.get("sni", "")},
+        }
+        if p.get("network") == "ws":
+            ob["transport"] = {
+                "type": "ws",
+                "path": p.get("path", "/"),
+                "headers": {"Host": p.get("host", "")} if p.get("host") else {},
+            }
+        return ob
+
+    return None
+
+
+def generate(nodes):
+    counter = {}
+    proxy_obs = []
+    region_tags = {}
+    for n in nodes:
+        ob = node_to_outbound(n, counter)
+        if ob:
+            proxy_obs.append(ob)
+            region_tags.setdefault(n.get("region", "other"), []).append(ob["tag"])
+
+    all_tags = [o["tag"] for o in proxy_obs]
+    region_group_obs = []
+    region_group_names = []
+    for r in sort_regions(region_tags.keys()):
+        gname = f"{region_label(r)}节点"
+        region_group_names.append(gname)
+        region_group_obs.append({
+            "type": "urltest",
+            "tag": gname,
+            "outbounds": region_tags[r],
+            "url": CHECK_URL,
+            "interval": "5m",
+            "tolerance": 50,
+        })
+
+    outbounds = [
+        {
+            "type": "selector",
+            "tag": "🚀 节点选择",
+            "outbounds": (["♻️ 自动选择"] + region_group_names + all_tags + ["direct"]) if all_tags else ["direct"],
+        },
+    ]
+    if all_tags:
+        outbounds.append({
+            "type": "urltest",
+            "tag": "♻️ 自动选择",
+            "outbounds": all_tags,
+            "url": CHECK_URL,
+            "interval": "5m",
+            "tolerance": 50,
+        })
+    outbounds.extend(region_group_obs)
+    outbounds.extend(proxy_obs)
+    outbounds.append({"type": "direct", "tag": "direct"})
+
+    config = {
+        "log": {"level": "info", "timestamp": True},
+        "dns": {
+            "servers": [
+                {"tag": "dns_proxy", "type": "https", "server": "1.1.1.1", "detour": "🚀 节点选择"},
+                {"tag": "dns_direct", "type": "udp", "server": "223.5.5.5"},
+            ],
+            "rules": [
+                {"rule_set": ["geosite-cn"], "server": "dns_direct"},
+            ],
+            "final": "dns_proxy",
+            "strategy": "ipv4_only",
+        },
+        "inbounds": [
+            {
+                "type": "tun",
+                "tag": "tun-in",
+                "address": ["172.19.0.1/30"],
+                "auto_route": True,
+                "strict_route": True,
+            },
+            {
+                "type": "mixed",
+                "tag": "mixed-in",
+                "listen": "127.0.0.1",
+                "listen_port": 7890,
+            },
+        ],
+        "outbounds": outbounds,
+        "route": {
+            "auto_detect_interface": True,
+            "default_domain_resolver": "dns_direct",
+            "rule_set": [
+                {
+                    "tag": "geosite-ads",
+                    "type": "remote",
+                    "format": "binary",
+                    "url": f"{SRS_BASE}/geo/geosite/category-ads-all.srs",
+                    "download_detour": "🚀 节点选择",
+                },
+                {
+                    "tag": "geosite-cn",
+                    "type": "remote",
+                    "format": "binary",
+                    "url": f"{SRS_BASE}/geo/geosite/cn.srs",
+                    "download_detour": "🚀 节点选择",
+                },
+                {
+                    "tag": "geoip-cn",
+                    "type": "remote",
+                    "format": "binary",
+                    "url": f"{SRS_BASE}/geo/geoip/cn.srs",
+                    "download_detour": "🚀 节点选择",
+                },
+            ],
+            "rules": [
+                {"action": "sniff"},
+                {"protocol": "dns", "action": "hijack-dns"},
+                {"ip_is_private": True, "outbound": "direct"},
+                {"rule_set": ["geosite-ads"], "action": "reject"},
+                {"rule_set": ["geosite-cn", "geoip-cn"], "outbound": "direct"},
+            ],
+            "final": "🚀 节点选择",
+        },
+    }
+    return json.dumps(config, ensure_ascii=False, indent=2)

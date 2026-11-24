@@ -10,7 +10,7 @@ from flask import Blueprint, request, Response, jsonify
 
 import models
 from guide_page import is_browser_guide_request, render_guide_html
-from generators import base64_uri, clash, loon, quanx, common, shadowrocket
+from generators import base64_uri, clash, loon, quanx, common, shadowrocket, singbox
 
 bp = Blueprint("sub", __name__)
 
@@ -19,6 +19,8 @@ SUBCONVERTER_URL = os.environ.get("SUBCONVERTER_URL", "")
 
 def detect_target(ua):
     ua = (ua or "").lower()
+    if any(k in ua for k in ("sing-box", "singbox", "sfi/", "sfa/", "sfm/", "hiddify", "nekobox")):
+        return "singbox"
     if "clash" in ua or "mihomo" in ua or "meta" in ua:
         return "clash"
     if "loon" in ua:
@@ -32,7 +34,7 @@ def detect_target(ua):
     return "v2ray"
 
 
-VALID_TARGETS = ("clash", "clash-classic", "v2ray", "loon", "quanx",
+VALID_TARGETS = ("clash", "clash-classic", "singbox", "v2ray", "loon", "quanx",
                  "shadowrocket", "shadowrocket-conf", "stash",
                  "clash-nodes")
 
@@ -44,6 +46,8 @@ def normalize_target(t):
 
 def _render(nodes, target):
     """统一生成逻辑 (节点已过滤好)"""
+    if target == "singbox":
+        return singbox.generate(nodes)
     if target == "clash":
         return clash.generate(nodes, template=models.get_template("clash"))
     if target == "clash-classic":
@@ -101,6 +105,7 @@ EXT_TARGET_MAP = {
     "quanx.conf": "quanx",
     "shadowrocket.conf": "shadowrocket-conf",
     "nodes.txt": "shadowrocket",
+    "singbox.json": "singbox",
 }
 
 
@@ -108,7 +113,7 @@ def _serve_guide(tok, status):
     if status not in ("ok", "expired"):
         return Response("subscription not found", status=404)
     nodes = resolve_nodes(tok) if status == "ok" else []
-    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "loon", "quanx", "shadowrocket", "v2ray")}
+    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "loon", "quanx", "shadowrocket", "v2ray")}
     html_body = render_guide_html(request.url_root, tok, status, counts)
     return Response(html_body, content_type="text/html; charset=utf-8")
 
@@ -191,7 +196,7 @@ def sub_info(token):
         return jsonify({"error": "invalid token"}), 404
     nodes = resolve_nodes(tok)
     info = {}
-    for t in ("clash", "clash-nodes", "v2ray", "loon", "quanx"):
+    for t in ("clash", "singbox", "v2ray", "loon", "quanx"):
         info[t] = len(common.filter_nodes_for_client(nodes, t))
     return jsonify({"label": tok.get("label"), "counts": info})
 
@@ -228,7 +233,7 @@ def admin_preview():
         nodes = resolve_nodes(vtok, include or None, exclude or None)
 
     body = build_subscription(nodes, target)
-    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "clash-nodes", "v2ray", "loon", "quanx")}
+    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "v2ray", "loon", "quanx")}
     # 预览内容截断, 避免太大 (完整内容客户端拉订阅时拿)
     preview = body if len(body) < 20000 else body[:20000] + "\n...(预览截断, 完整内容见订阅URL)"
     return jsonify({"target": target, "content": preview, "counts": counts, "total": len(nodes)})

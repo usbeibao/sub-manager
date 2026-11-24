@@ -293,6 +293,36 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(models.list_nodes()[0]['id'], n_second['id'])
 
 
+
+    def test_p3_singbox_target_and_script_pin(self):
+        # 写入四协议节点，验证 sing-box JSON 输出完整包含全部 4 种协议及分组路由
+        models.create_node(node('jp-r', 'kr', 443))
+        models.create_node(dict(name='jp-hy2', source_key='kh', type='hysteria2', server='192.0.2.10', port=30001, region='jp', params=dict(password='pw', sni='jp.example.com', insecure=False)))
+        models.create_node(dict(name='jp-tuic', source_key='kt', type='tuic', server='192.0.2.10', port=40001, region='jp', params=dict(uuid='u1', password='pw', sni='jp.example.com', insecure=False)))
+        models.create_node(dict(name='jp-ss', source_key='ks', type='shadowsocks', server='192.0.2.10', port=20001, region='jp', params=dict(method='chacha20-ietf-poly1305', password='pw')))
+        tok_str = models.create_token(label='sb-user', region_filter=['jp'])
+
+        # 1. ?target=singbox 与 /singbox.json 与 SFA UA 自动识别
+        for path, hdr in (
+            (f'/sub/{tok_str}?target=singbox', {}),
+            (f'/sub/{tok_str}/singbox.json', {}),
+            (f'/sub/{tok_str}', {'User-Agent': 'SFA/1.13.0 (Android; sing-box 1.13.0)'}),
+        ):
+            r = self.client.get(path, headers=hdr)
+            self.assertEqual(r.status_code, 200, path)
+            cfg = json.loads(r.data.decode())
+            types = {o['type'] for o in cfg['outbounds']}
+            self.assertTrue({'vless', 'hysteria2', 'tuic', 'shadowsocks', 'selector', 'urltest', 'direct'} <= types)
+            self.assertEqual(cfg['route']['final'], '🚀 节点选择')
+
+        # 2. 交付页包含 sing-box:// 一键导入协议，reality.sh 默认锁定版本且语法合法
+        guide_html = self.client.get(f'/sub/{tok_str}/guide').data.decode()
+        self.assertIn('sing-box://import-remote-profile', guide_html)
+        reality_sh = (ROOT / 'reality.sh').read_text()
+        self.assertIn('SINGBOX_VERSION:-v1.13.13', reality_sh)
+        self.assertIn('install -m 755', reality_sh)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

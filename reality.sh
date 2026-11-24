@@ -119,16 +119,23 @@ getInput() {
 installSingBox() {
   coloredEcho $BLUE "\n========== 安装 sing-box (arch $(sbArch)) ==========\n"
   mkdir -p "$SB_DIR" "${SB_DIR}/conf" "$CERT_DIR"
-  local ver; ver=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r .tag_name)
-  [[ -z "$ver" || "$ver" == "null" ]] && ver="v1.10.7"
+  # 默认锁定已验证配置兼容的稳定版 (可通过 SINGBOX_VERSION=latest 或指定版本覆盖，防上游破坏性变更)
+  local ver="${SINGBOX_VERSION:-v1.13.13}"
+  if [[ "$ver" == "latest" ]]; then
+    ver=$(curl -fsSL --max-time 8 https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r .tag_name || true)
+    [[ -z "$ver" || "$ver" == "null" ]] && ver="v1.13.13"
+  fi
+  [[ "$ver" != v* ]] && ver="v${ver}"
   local v="${ver#v}"
   local pkg="sing-box-${v}-linux-$(sbArch)"
-  coloredEcho $GREEN " 版本: ${ver}"
+  coloredEcho $GREEN " 目标版本: ${ver} (可通过 SINGBOX_VERSION 覆盖)"
   rm -rf /tmp/sb && mkdir -p /tmp/sb
   wget -q -O /tmp/sb/sb.tar.gz "https://github.com/SagerNet/sing-box/releases/download/${ver}/${pkg}.tar.gz"
   [[ $? != 0 ]] && { coloredEcho $RED " 下载sing-box失败"; exit 1; }
   tar xzf /tmp/sb/sb.tar.gz -C /tmp/sb
-  cp "/tmp/sb/${pkg}/sing-box" "$SB_BIN" && chmod +x "$SB_BIN"
+  # install -m 755 先 unlink 旧 inode 再写入，彻底避免运行中覆盖报 Text file busy
+  install -m 755 "/tmp/sb/${pkg}/sing-box" "$SB_BIN"
+  rm -rf /tmp/sb
   [[ ! -x "$SB_BIN" ]] && { coloredEcho $RED " sing-box安装失败"; exit 1; }
   coloredEcho $GREEN " $($SB_BIN version | head -1)"
   cat >/etc/systemd/system/sing-box.service<<EOF
@@ -370,11 +377,21 @@ EOF
 }
 
 configFirewall() {
-  iptables -I INPUT -p tcp --dport ${REALITY_PORT} -j ACCEPT 2>/dev/null
-  iptables -I INPUT -p tcp --dport ${SS_PORT} -j ACCEPT 2>/dev/null
-  iptables -I INPUT -p udp --dport ${SS_PORT} -j ACCEPT 2>/dev/null
-  iptables -I INPUT -p udp --dport ${HY2_PORT} -j ACCEPT 2>/dev/null
-  iptables -I INPUT -p udp --dport ${TUIC_PORT} -j ACCEPT 2>/dev/null
+  # 优先写入 nftables 独立幂等表 (适配 Debian 12/13 init.sh 启用的 nftables)，同时保留 iptables 兼容
+  if command -v nft >/dev/null 2>&1; then
+    nft add table inet singbox_allow 2>/dev/null || true
+    nft flush table inet singbox_allow 2>/dev/null || true
+    nft add chain inet singbox_allow input '{ type filter hook input priority 0 ; policy accept ; }' 2>/dev/null || true
+    nft add rule inet singbox_allow input tcp dport "{ ${REALITY_PORT}, ${SS_PORT} }" accept 2>/dev/null || true
+    nft add rule inet singbox_allow input udp dport "{ ${SS_PORT}, ${HY2_PORT}, ${TUIC_PORT} }" accept 2>/dev/null || true
+  fi
+  if command -v iptables >/dev/null 2>&1; then
+    iptables -C INPUT -p tcp --dport ${REALITY_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport ${REALITY_PORT} -j ACCEPT 2>/dev/null || true
+    iptables -C INPUT -p tcp --dport ${SS_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport ${SS_PORT} -j ACCEPT 2>/dev/null || true
+    iptables -C INPUT -p udp --dport ${SS_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport ${SS_PORT} -j ACCEPT 2>/dev/null || true
+    iptables -C INPUT -p udp --dport ${HY2_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport ${HY2_PORT} -j ACCEPT 2>/dev/null || true
+    iptables -C INPUT -p udp --dport ${TUIC_PORT} -j ACCEPT 2>/dev/null || iptables -I INPUT -p udp --dport ${TUIC_PORT} -j ACCEPT 2>/dev/null || true
+  fi
   coloredEcho $YELLOW " 云控制台放行: TCP ${REALITY_PORT}, TCP/UDP ${SS_PORT}, UDP ${HY2_PORT}, UDP ${TUIC_PORT}"
 }
 
