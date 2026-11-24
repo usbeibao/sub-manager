@@ -210,7 +210,7 @@ def push_node():
             cloudflare.upsert_a_record(domain, ip)
     except cloudflare.CFError:
         return jsonify({"error": "CF 更新失败，数据库未同步；部分 DNS 可能已更新，修复后可重试", "ok": False}), 502
-    cache = {}
+    cache = models.get_known_isp_map()
     for item in items:
         if not item.get("isp"):
             try:
@@ -323,3 +323,9 @@ def validate_config():
         "config_problems": config_problems,
         "ok": node_result["bad_count"] == 0 and len(config_problems) == 0,
     })
+
+
+@bp.get("/api/admin/sync-logs")
+@admin_required
+def get_sync_logs():
+    return jsonify({"logs": models.list_sync_logs(50)})

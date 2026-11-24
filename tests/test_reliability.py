@@ -255,6 +255,44 @@ class BackendTests(unittest.TestCase):
         self.assertEqual((new_obj['label'], new_obj['region_filter'], new_obj['access_count']), ('国内朋友A', ['jp'], 0))
 
 
+
+    def test_p2_template_sandbox_rollback_and_sync_logs(self):
+        # 1. 沙盒校验：拦截坏 YAML 缩进或指向不存在策略组的 Clash 模板
+        orig_clash = models.get_template('clash')
+        bad_yaml = "proxies:\n  {{PROXIES}}\nproxy-groups: [unclosed"
+        self.assertEqual(self.client.put('/api/admin/templates/clash', json={'content': bad_yaml}).status_code, 400)
+        dangling_group = "proxies:\n  {{PROXIES}}\nproxy-groups:\n  - name: A\n    type: select\n    proxies: [NON_EXISTENT_GROUP]\nrules:\n  - MATCH,A\n"
+        r_dangling = self.client.put('/api/admin/templates/clash', json={'content': dangling_group})
+        self.assertEqual(r_dangling.status_code, 400)
+        self.assertIn('NON_EXISTENT_GROUP', r_dangling.json['error'])
+        self.assertEqual(models.get_template('clash'), orig_clash)
+
+        # 2. 合法修改自动记录历史，并支持一键回滚
+        valid_clash = "proxies:\n  {{PROXIES}}\nproxy-groups:\n  - name: Proxy\n    type: select\n    proxies: [DIRECT]\nrules:\n  - MATCH,Proxy\n"
+        r_ok = self.client.put('/api/admin/templates/clash', json={'content': valid_clash, 'note': '精简测试版'})
+        self.assertEqual(r_ok.status_code, 200)
+        hist = r_ok.json['history']
+        self.assertEqual(len(hist), 1)
+        hid = hist[0]['id']
+        self.assertEqual(self.client.get(f'/api/admin/templates/clash/history/{hid}').json['content'], orig_clash)
+        r_rb = self.client.post(f'/api/admin/templates/clash/rollback/{hid}')
+        self.assertEqual(r_rb.status_code, 200)
+        self.assertEqual(models.get_template('clash'), orig_clash)
+
+        # 3. 节点推送审计日志与已知 ISP 缓存复用、sort_order 排序
+        self.assertEqual(self.push([node('n-a', 'ka', 443), node('n-b', 'kb', 8443)], source='tokyo-1:sing-box').status_code, 200)
+        self.assertEqual(self.push([node('n-a', 'ka', 443)], source='tokyo-1:sing-box').status_code, 200)
+        logs = self.client.get('/api/admin/sync-logs').json['logs']
+        self.assertGreaterEqual(len(logs), 2)
+        self.assertEqual((logs[0]['source_id'], logs[0]['total_count'], logs[0]['deactivated']), ('tokyo-1:sing-box', 1, 1))
+        # 验证 sort_order 排序生效
+        nodes_all = models.list_nodes()
+        n_second = nodes_all[1]
+        n_second['sort_order'] = -10
+        self.assertEqual(self.client.put(f"/api/admin/nodes/{n_second['id']}", json=n_second).status_code, 200)
+        self.assertEqual(models.list_nodes()[0]['id'], n_second['id'])
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

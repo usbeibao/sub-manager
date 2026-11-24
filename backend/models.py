@@ -88,6 +88,28 @@ def init_db():
                 hits       INTEGER DEFAULT 1,
                 PRIMARY KEY (token_id, ip)
             );
+
+            -- 模板历史版本表 (保留各 target 最近 10 次变更快照，支持一键回滚)
+            CREATE TABLE IF NOT EXISTS template_history (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                target     TEXT NOT NULL,
+                content    TEXT NOT NULL,
+                note       TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- 节点机推送同步审计日志 (保留最近 100 条)
+            CREATE TABLE IF NOT EXISTS sync_logs (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_id     TEXT DEFAULT '',
+                mode          TEXT DEFAULT '',
+                total_count   INTEGER DEFAULT 0,
+                created_count INTEGER DEFAULT 0,
+                updated_count INTEGER DEFAULT 0,
+                deactivated   INTEGER DEFAULT 0,
+                created_at    TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
             """
         )
         # Serialize schema inspection and migration across Gunicorn workers.
@@ -135,6 +157,7 @@ def init_db():
 
         conn.execute("CREATE INDEX IF NOT EXISTS idx_nodes_enabled_sort ON nodes(enabled, sort_order, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_nodes_identity ON nodes(server, port, type)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tpl_hist_target ON template_history(target, id DESC)")
 
 
 # ---------------- 节点操作 ----------------
@@ -463,8 +486,66 @@ def get_template(target):
     return sanitize_template(target, get_setting(f"template:{target}"))
 
 
-def set_template(target, content):
-    set_setting(f"template:{target}", sanitize_template(target, content))
+def set_template(target, content, record_history=False, note=""):
+    clean = sanitize_template(target, content)
+    with get_db() as conn:
+        if record_history:
+            cur_row = conn.execute("SELECT value FROM settings WHERE key=?", (f"template:{target}",)).fetchone()
+            old_val = cur_row["value"] if cur_row else None
+            if old_val is not None and old_val != clean:
+                conn.execute(
+                    "INSERT INTO template_history (target, content, note) VALUES (?, ?, ?)",
+                    (target, sanitize_template(target, old_val), (note or "修改前自动备份")[:80]),
+                )
+                conn.execute(
+                    """DELETE FROM template_history WHERE target=? AND id NOT IN (
+                        SELECT id FROM template_history WHERE target=? ORDER BY id DESC LIMIT 10
+                    )""",
+                    (target, target),
+                )
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (f"template:{target}", clean),
+        )
+
+
+def list_template_history(target):
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, target, LENGTH(content) AS size, note, created_at FROM template_history WHERE target=? ORDER BY id DESC LIMIT 10",
+            (target,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_template_history_item(target, hist_id):
+    with get_db() as conn:
+        r = conn.execute(
+            "SELECT id, target, content, note, created_at FROM template_history WHERE target=? AND id=?",
+            (target, int(hist_id)),
+        ).fetchone()
+        return dict(r) if r else None
+
+
+def list_sync_logs(limit=30):
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM sync_logs ORDER BY id DESC LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+def get_known_isp_map():
+    with get_db() as conn:
+        rows = conn.execute("SELECT server, real_ip, isp FROM nodes WHERE isp != ''").fetchall()
+    mp = {}
+    for r in rows:
+        if r["server"]:
+            mp[r["server"]] = r["isp"]
+        if r["real_ip"]:
+            mp[r["real_ip"]] = r["isp"]
+    return mp
 
 
 def init_templates(defaults: dict):

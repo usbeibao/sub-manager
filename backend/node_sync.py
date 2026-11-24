@@ -68,4 +68,14 @@ def sync_nodes(items, source_id="", mode="merge"):
                 f"UPDATE nodes SET source_active=0,updated_at=CURRENT_TIMESTAMP WHERE source_id=? "
                 f"AND source_active=1 AND id NOT IN ({placeholders})", [source_id, *matched_ids])
             deactivated = cur.rowcount
+        created_cnt = sum(1 for r in results if r["created"])
+        updated_cnt = len(results) - created_cnt
+        conn.execute(
+            """INSERT INTO sync_logs (source_id, mode, total_count, created_count, updated_count, deactivated)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (source_id or "(manual/legacy)", mode, len(results), created_cnt, updated_cnt, deactivated),
+        )
+        conn.execute(
+            "DELETE FROM sync_logs WHERE id NOT IN (SELECT id FROM sync_logs ORDER BY id DESC LIMIT 100)"
+        )
     return {"ok": True, "sync_version": 1, "results": results, "deactivated": deactivated}

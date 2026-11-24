@@ -357,6 +357,7 @@
         <button class="icon" @click="cycleTheme" :title="'主题: '+themeLabel">{{themeIcon}}</button>
         <button class="sm" @click="openPreview">订阅预览</button>
         <button class="sm" @click="openTemplates">模板</button>
+        <button class="sm" @click="openSyncLogs">同步记录</button>
         <button class="sm hide-sm" @click="showPush=true">部署Token</button>
         <button class="sm hide-sm" @click="showBackup=true">备份</button>
         <button class="sm hide-sm" @click="showPw=true">改密码</button>
@@ -541,7 +542,10 @@
         <div><label>服务器 IP/域名</label><input v-model="nodeForm.server" placeholder="1.2.3.4"></div>
         <div><label>端口</label><input v-model.number="nodeForm.port" type="number" placeholder="443"></div>
       </div>
-      <div><label>备注 (自用提醒, 如「6月底续费」「老板专用别动」)</label><input v-model="nodeForm.note" placeholder="可空"></div>
+      <div class="grid2">
+        <div><label>备注 (自用提醒, 如「6月底续费」「主力机」)</label><input v-model="nodeForm.note" placeholder="可空"></div>
+        <div><label>排序权重 (数字越小越靠前, 默认 0)</label><input v-model.number="nodeForm.sort_order" type="number" step="1" placeholder="0"></div>
+      </div>
       <label>参数 (JSON) — 按协议填写</label>
       <textarea v-model="nodeParamsStr" rows="7" style="width:100%;font-family:var(--mono);font-size:11px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px"></textarea>
       <div class="muted" style="font-size:10px;margin-top:4px">{{paramsHint}}</div>
@@ -719,6 +723,19 @@
       <textarea v-model="tplContent" rows="18" spellcheck="false"
         style="width:100%;font-family:var(--mono);font-size:11px;background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:10px;white-space:pre"></textarea>
       <div v-if="tplErr" style="color:var(--danger);margin-top:8px;font-size:12px">{{tplErr}}</div>
+      <div v-if="tplHistory.length" class="row" style="margin-top:10px;padding:8px 10px;background:var(--border2);border-radius:6px;justify-content:space-between">
+        <div class="row" style="flex:1;min-width:220px">
+          <span class="muted" style="font-size:11px;white-space:nowrap">🕒 历史版本 ({{tplHistory.length}}):</span>
+          <select v-model="selectedHistId" style="width:auto;max-width:340px;padding:3px 8px;font-size:11px">
+            <option value="">选择历史快照...</option>
+            <option v-for="h in tplHistory" :key="h.id" :value="h.id">#{{h.id}} · {{h.created_at}} · {{h.note||'自动备份'}} ({{h.size}}B)</option>
+          </select>
+        </div>
+        <div class="row">
+          <button class="sm" :disabled="!selectedHistId" @click="previewHist">载入编辑器</button>
+          <button class="sm primary" :disabled="!selectedHistId" @click="rollbackHist">一键回滚生效</button>
+        </div>
+      </div>
       <div class="row" style="justify-content:space-between;margin-top:14px">
         <button class="sm" @click="resetTpl">恢复默认</button>
         <div class="row">
@@ -849,6 +866,39 @@
     </div>
   </div>
 
+  <!-- 节点同步记录弹窗 -->
+  <div v-if="showSyncLogs" class="modal-bg" @click.self="showSyncLogs=false">
+    <div class="modal" style="width:min(680px,94vw)">
+      <div class="between" style="margin-bottom:10px">
+        <h2 style="margin:0">节点推送同步记录</h2>
+        <button class="sm" @click="openSyncLogs">↻ 刷新</button>
+      </div>
+      <p class="muted" style="font-size:11px;margin-bottom:10px">记录各节点机脚本 (push_to_sub.sh / xray_to_sub.sh) 及粘贴导入的最近 50 次原子同步结果。</p>
+      <div v-if="!syncLogs.length" class="muted" style="text-align:center;padding:24px">暂无同步记录（下次节点机推送后自动产生）</div>
+      <div v-else style="max-height:55vh;overflow:auto">
+        <table>
+          <thead><tr><th>时间 (UTC)</th><th>来源标识 (source_id)</th><th>模式</th><th>总数</th><th>新增/更新/停用</th></tr></thead>
+          <tbody>
+            <tr v-for="lg in syncLogs" :key="lg.id">
+              <td class="mono muted" style="font-size:11px">{{lg.created_at}}</td>
+              <td class="mono" style="font-weight:600">{{lg.source_id}}</td>
+              <td><span class="badge">{{lg.mode}}</span></td>
+              <td class="mono">{{lg.total_count}}</td>
+              <td class="mono" style="font-size:11px">
+                <span style="color:var(--accent)">+{{lg.created_count}}</span> /
+                <span>↻{{lg.updated_count}}</span> /
+                <span :style="lg.deactivated?'color:var(--warn)':''">-{{lg.deactivated}}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button class="sm" @click="showSyncLogs=false">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 改密码弹窗 -->
   <div v-if="showPw" class="modal-bg" @click.self="showPw=false">
     <div class="modal">
@@ -877,7 +927,8 @@ createApp({
     tokenModal:null, tokenForm:{},
     copyModal:null, showPush:false, showPw:false, newPw:'',
     qrModal:null, accessModal:null, accessIps:[], showBackup:false, restoreStage:null, validateResult:null, healthChecked:false,
-    showTpl:false, tplTarget:'loon', tplContent:'', tplErr:'', clashRules:[],
+    showTpl:false, tplTarget:'loon', tplContent:'', tplErr:'', tplHistory:[], selectedHistId:'', clashRules:[],
+    showSyncLogs:false, syncLogs:[],
     showPreview:false, pv:{target:'clash',token:'',include:'',exclude:'',content:'',counts:{},total:0}, pvTimer:null,
     toast:'', toastErr:false,
     theme: localStorage.getItem('theme') || 'auto',
@@ -999,7 +1050,7 @@ createApp({
     openNode(n){
       this.nodeErr='';
       if(n){ this.nodeForm={...n}; this.nodeParamsStr=JSON.stringify(n.params,null,2); }
-      else{ this.nodeForm={type:'reality',region:'jp',enabled:true,port:443,note:''}; this.nodeParamsStr=this.paramsTemplates.reality; }
+      else{ this.nodeForm={type:'reality',region:'jp',enabled:true,port:443,note:'',sort_order:0}; this.nodeParamsStr=this.paramsTemplates.reality; }
       this.nodeModal=true;
     },
     async saveNode(){
@@ -1011,8 +1062,7 @@ createApp({
         if(this.nodeForm.id){
           await this.api('/api/admin/nodes/'+this.nodeForm.id,{method:'PUT',body:JSON.stringify(payload)});
           // 本地更新这一条(避免全量重载), 保存即时跟手
-          const i=this.nodes.findIndex(x=>x.id===this.nodeForm.id);
-          if(i>=0) this.nodes[i]={...this.nodes[i],...payload};
+          await this.loadNodes();
         }else{
           await this.api('/api/admin/nodes',{method:'POST',body:JSON.stringify(payload)});
           this.loadNodes();  // 新增需拿后端生成的id/isp等, 仍重载
@@ -1182,22 +1232,49 @@ createApp({
     },
     // 模板
     openTemplates(){ this.showTpl=true; this.loadTpl('loon'); },
+    async openSyncLogs(){
+      this.showSyncLogs=true;
+      try{ const d=await this.api('/api/admin/sync-logs'); this.syncLogs=d.logs||[]; }
+      catch(e){ this.showToast(String(e),true); }
+    },
     async loadTpl(target){
-      this.tplTarget=target; this.tplErr='';
-      try{ const d=await this.api('/api/admin/templates/'+target); this.tplContent=d.content; }
-      catch(e){ this.showToast(String(e)); }
+      this.tplTarget=target; this.tplErr=''; this.selectedHistId='';
+      try{
+        const d=await this.api('/api/admin/templates/'+target);
+        this.tplContent=d.content; this.tplHistory=d.history||[];
+      }catch(e){ this.showToast(String(e),true); }
     },
     async saveTpl(){
       this.tplErr='';
-      try{ await this.api('/api/admin/templates/'+this.tplTarget,{method:'PUT',body:JSON.stringify({content:this.tplContent})});
-        this.showToast('模板已保存');
+      try{
+        const d=await this.api('/api/admin/templates/'+this.tplTarget,{method:'PUT',body:JSON.stringify({content:this.tplContent})});
+        this.tplHistory=d.history||[]; this.selectedHistId='';
+        this.showToast('校验通过，模板已保存');
       }catch(e){ this.tplErr=String(e); }
     },
     async resetTpl(){
-      if(!confirm('恢复 '+this.tplTarget+' 默认模板?'))return;
-      try{ await this.api('/api/admin/templates/'+this.tplTarget+'/reset',{method:'POST'});
-        this.loadTpl(this.tplTarget); this.showToast('已恢复默认');
-      }catch(e){ this.showToast(String(e)); }
+      if(!confirm('恢复 '+this.tplTarget+' 默认模板? (当前版本会自动存入历史记录)'))return;
+      try{
+        await this.api('/api/admin/templates/'+this.tplTarget+'/reset',{method:'POST'});
+        await this.loadTpl(this.tplTarget); this.showToast('已恢复默认');
+      }catch(e){ this.showToast(String(e),true); }
+    },
+    async previewHist(){
+      if(!this.selectedHistId) return;
+      try{
+        const d=await this.api(`/api/admin/templates/${this.tplTarget}/history/${this.selectedHistId}`);
+        this.tplContent=d.content; this.tplErr='';
+        this.showToast('已载入历史版本 #'+this.selectedHistId+'，点「保存模板」或「一键回滚」生效');
+      }catch(e){ this.showToast(String(e),true); }
+    },
+    async rollbackHist(){
+      if(!this.selectedHistId) return;
+      if(!confirm(`确认直接回滚到历史版本 #${this.selectedHistId} 并立即生效？`)) return;
+      try{
+        const d=await this.api(`/api/admin/templates/${this.tplTarget}/rollback/${this.selectedHistId}`,{method:'POST'});
+        this.tplContent=d.content; this.tplHistory=d.history||[]; this.selectedHistId=''; this.tplErr='';
+        this.showToast('已回滚并生效');
+      }catch(e){ this.tplErr=String(e); }
     },
     // Clash 规则映射
     async loadClashRules(){
