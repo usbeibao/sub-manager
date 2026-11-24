@@ -356,6 +356,37 @@ class BackendTests(unittest.TestCase):
             self.assertIn(lock_kw, fe)
 
 
+
+    def test_p6_bootstrap_cache_gzip_and_dynamic_favicon(self):
+        models.create_node(node('fast-jp', 'kfast', 443))
+        models.create_token(label='fast-tok', region_filter=['jp'])
+        # 1. 已登录态 /api/bootstrap 一次返回全部首屏数据，且支持 gzip
+        r_boot = self.client.get('/api/bootstrap', headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual(r_boot.status_code, 200)
+        import gzip as _gz
+        raw = _gz.decompress(r_boot.data) if r_boot.headers.get('Content-Encoding') == 'gzip' else r_boot.data
+        payload = json.loads(raw.decode())
+        self.assertTrue(payload['is_admin'])
+        self.assertEqual(len(payload['nodes']), 1)
+        self.assertEqual(len(payload['tokens']), 1)
+        self.assertTrue(payload['push_token'])
+
+        # 2. 未登录态 /api/bootstrap 严禁泄露节点或 Token
+        anon = app.test_client()
+        r_anon = anon.get('/api/bootstrap')
+        self.assertEqual(r_anon.json, {'is_admin': False})
+
+        # 3. /vendor/* 静态资源必须带 immutable 强缓存头
+        r_vendor = self.client.get('/vendor/qrcode.js')
+        self.assertEqual(r_vendor.status_code, 200)
+        self.assertIn('immutable', r_vendor.headers.get('Cache-Control', ''))
+
+        # 4. 前端包含动态 Canvas Favicon 引擎与单次 bootstrap 调用
+        fe = (ROOT / 'frontend/index.html').read_text(encoding='utf-8')
+        self.assertIn('window.__syncFavicon', fe)
+        self.assertIn("this.api('/api/bootstrap')", fe)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

@@ -17,4 +17,4 @@ ENV PORT=8000
 EXPOSE 8000
 
 # 用 gunicorn 跑生产
-CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:8000", "--access-logfile", "-", "app:app"]
+CMD ["gunicorn", "-w", "2", "--threads", "4", "-b", "0.0.0.0:8000", "--access-logfile", "-", "app:app"]

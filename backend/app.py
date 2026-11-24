@@ -1,6 +1,7 @@
 """
 Flask 主入口
 """
+import gzip
 import os
 import secrets
 from datetime import timedelta
@@ -95,6 +96,40 @@ def create_app():
     def logout():
         auth.logout_admin()
         return jsonify({"ok": True})
+
+    @app.get("/api/bootstrap")
+    def bootstrap_state():
+        if not session.get("is_admin"):
+            return jsonify({"is_admin": False})
+        return jsonify({
+            "is_admin": True,
+            "nodes": models.list_nodes(),
+            "tokens": models.list_tokens(),
+            "push_token": auth.get_push_token(),
+        })
+
+    @app.after_request
+    def optimize_headers_and_gzip(resp):
+        # /vendor/* 静态依赖开启 1 年强缓存，消除每次 F5 跨海 304 往返
+        if request.path.startswith("/vendor/") and resp.status_code == 200:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        # 对非流式文本响应启用轻量 Gzip 压缩 (压缩率 ~75%)
+        if (
+            not resp.direct_passthrough
+            and resp.status_code == 200
+            and "Content-Encoding" not in resp.headers
+            and "gzip" in (request.headers.get("Accept-Encoding") or "").lower()
+            and (resp.content_type or "").startswith(("text/", "application/json", "application/javascript"))
+        ):
+            raw = resp.get_data()
+            if len(raw) >= 1024:
+                resp.set_data(gzip.compress(raw, compresslevel=5))
+                resp.headers["Content-Encoding"] = "gzip"
+                resp.headers["Content-Length"] = str(len(resp.get_data()))
+                vary = resp.headers.get("Vary", "")
+                if "Accept-Encoding" not in vary:
+                    resp.headers["Vary"] = (vary + ", Accept-Encoding").strip(", ")
+        return resp
 
     @app.get("/api/me")
     def me():

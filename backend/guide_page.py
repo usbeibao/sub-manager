@@ -79,7 +79,8 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
   }} catch (e) {{}}
 }})();
 </script>
-<script src="/vendor/qrcode.js"></script>
+<link id="gd-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23141b2d'/%3E%3Cpath d='M18 32L42 18v28L18 32z' fill='none' stroke='%2310b981' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='18' cy='32' r='4.5' fill='%2310b981'/%3E%3Ccircle cx='42' cy='18' r='4' fill='%230ea5e9'/%3E%3Ccircle cx='42' cy='46' r='4' fill='%230ea5e9'/%3E%3C/svg%3E">
+<script src="/vendor/qrcode.js?v=1.0" defer></script>
 <style>
 :root{{
   --bg:#090d16;--card:rgba(20,27,45,.78);--solid:#141b2d;--border:rgba(148,163,184,.16);
