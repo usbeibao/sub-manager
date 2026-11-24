@@ -1,0 +1,54 @@
+# relay.yaml —— 在入口机(如日本DMIT)上声明转发规则
+# 用法: python3 relay_gen.py --config relay.yaml --out /usr/local/etc/xray/relay.json --reload
+#
+# 概念: 客户端连这台入口机, 入口机按下面规则把特定流量转发到对应落地机。
+#       这是"服务端中转"(路径B), 与订阅系统解耦。
+
+# 落地机定义: key 是落地的 tag 名 (routing 里用)
+landings:
+  us-oracle:                      # 美国落地 (比如想要干净美国出口)
+    type: vless-reality
+    server: us.oracle.example.com
+    port: 443
+    uuid: "your-uuid-here"
+    flow: xtls-rprx-vision
+    pbk: "landing-public-key"
+    sid: "shortid"
+    sni: "www.example.com"
+    network: tcp
+
+  hk-landing:                     # 香港落地 (看 TVB 等)
+    type: trojan
+    server: hk.example.com
+    port: 443
+    password: "trojan-password"
+    sni: "www.example.com"
+
+  milan-oracle:                   # 你的 Oracle Milan (某些只有这里有的地区出口)
+    type: vless-reality
+    server: milan.oracle.example.com
+    port: 443
+    uuid: "your-uuid-here"
+    flow: xtls-rprx-vision
+    pbk: "landing-public-key"
+    sid: "shortid"
+    sni: "www.example.com"
+
+# 转发规则: 哪些流量走哪个落地
+# rules 支持 geosite:xxx / geoip:xx / 直接域名
+routing:
+  - rules: [geosite:netflix, geosite:disney]
+    via: us-oracle               # 美国流媒体走美国落地
+
+  - rules: [geosite:tvb, geosite:bahamut]
+    via: hk-landing              # 港台流媒体走香港落地
+
+  - rules: [geosite:cn, geoip:cn]
+    via: direct                  # 国内直连 (不转发)
+
+# 默认出站 (没匹配任何规则的流量): direct=入口机本地出网
+# 也可设成某个落地 tag, 让所有非国内流量都走落地
+default_via: direct
+
+# 可选
+domain_strategy: IPIfNonMatch

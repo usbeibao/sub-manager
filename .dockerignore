@@ -1,0 +1,10 @@
+.git
+.env
+.node-env
+data
+backups
+**/__pycache__
+**/*.pyc
+tests
+*.tar.gz
+*.zip

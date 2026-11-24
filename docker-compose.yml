@@ -1,0 +1,27 @@
+services:
+  sub-manager:
+    build: .
+    container_name: sub-manager
+    restart: unless-stopped
+    ports:
+      # 只绑本地, 由你的反代(nginx/CF tunnel)对外, 不直接暴露公网
+      - "127.0.0.1:8090:8000"
+    volumes:
+      - ./data:/data            # SQLite 持久化
+    environment:
+      # 首次启动用它初始化管理员密码, 之后可在面板改 (改后此变量失效)
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-change-me-on-first-login}"
+      # 部署脚本推送 token; 不设则自动生成(见容器日志或面板"部署Token")
+      PUSH_TOKEN: "${PUSH_TOKEN:-}"
+      REPORT_TOKEN: "${REPORT_TOKEN:-}"
+      # 走 CF/https 时保持 1; 纯内网调试可设 0
+      COOKIE_SECURE: "${COOKIE_SECURE:-1}"
+      # Nginx + Cloudflare 双层反代默认透传 2 跳真实客户端 IP
+      TRUST_PROXY: "${TRUST_PROXY:-2}"
+      # 若前端独立域名跨源才需要; 同源部署留空
+      CORS_ORIGINS: "${CORS_ORIGINS:-}"
+      # 可选: 复用你现有的 subconverter 处理老协议 (本compose未含, 指向你已有的)
+      SUBCONVERTER_URL: "${SUBCONVERTER_URL:-}"
+      # Cloudflare DNS 自动化 (域名模式节点用): 在 .env 配置
+      CF_API_TOKEN: "${CF_API_TOKEN:-}"
+      CF_ZONE_ID: "${CF_ZONE_ID:-}"

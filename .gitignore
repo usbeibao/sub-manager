@@ -1,0 +1,20 @@
+# 敏感配置与运行凭据
+.env
+.env.*
+!.env.example
+.node-env
+
+# 数据库与备份文件 (含节点密码与订阅 Token)
+data/
+backups/
+*.db
+*.db-*
+*.db.gz
+.restore.lock
+
+# Python / 临时打包产物
+__pycache__/
+*.py[cod]
+*.tar.gz
+*.zip
+*.bak*

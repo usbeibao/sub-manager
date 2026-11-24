@@ -1,0 +1,302 @@
+"""Offline regressions. No production credentials, DNS, installations or containers."""
+import copy
+import io
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'backend'))
+BOOT = tempfile.TemporaryDirectory()
+os.environ.update(DB_PATH=str(Path(BOOT.name)/'boot.db'), ADMIN_PASSWORD='test-password-only',
+                  PUSH_TOKEN='test-push-only', REPORT_TOKEN='test-report-only', COOKIE_SECURE='0')
+import models
+from app import app
+import cloudflare
+from db_tools import snapshot, validate
+
+
+def node(name='host-Reality', key='reality-vision', port=443):
+    return dict(name=name, source_key=key, type='reality', server='192.0.2.10', port=port,
+                region='jp', params=dict(uuid='test-uuid', pbk='a'*43, sni='example.com'))
+
+
+class BackendTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        models.DB_PATH = str(Path(self.tmp.name)/'sub.db')
+        models.init_db()
+        import api.templates
+        models.init_templates(api.templates.DEFAULTS)
+        self.client = app.test_client()
+        with self.client.session_transaction() as session:
+            session['is_admin'] = True
+        self.isp = patch('generators.isp_lookup.isp_short_cached', return_value='test')
+        self.isp.start(); self.addCleanup(self.isp.stop)
+
+    def push(self, nodes, source='host:sing-box', mode='snapshot'):
+        return self.client.post('/api/nodes/push', json=dict(sync_version=1,source_id=source,mode=mode,nodes=nodes),
+                                headers={'Authorization':'Bearer test-push-only'})
+
+    def test_adoption_retains_identity_and_ui_fields(self):
+        old=node(); old.update(note='keep',sort_order=7,enabled=False,real_ip='192.0.2.10')
+        nid=models.create_node(old)
+        token=models.create_token(node_filter=[nid])
+        new=node(port=24443)
+        self.assertEqual(self.push([new]).status_code,200)
+        current=models.get_node(nid)
+        self.assertEqual((current['port'],current['note'],current['sort_order'],current['enabled']),(24443,'keep',7,False))
+        self.assertEqual(models.get_token(token)['node_filter'],[nid])
+        new.update(name='changed-script-name',server='192.0.2.20',port=34443)
+        self.assertEqual(self.push([new]).status_code,200)
+        self.assertEqual(len(models.list_nodes()),1)
+        self.assertEqual(models.get_node(nid)['name'],old['name'])
+
+    def test_snapshot_disappearance_and_reappearance(self):
+        a,b=node(),node('host-second','second',8443)
+        self.push([a,b]); bid=models.list_nodes()[1]['id']
+        self.push([a]); self.assertEqual(models.get_node(bid)['source_active'],0)
+        self.assertEqual(len(models.list_nodes(only_enabled=True)),1)
+        self.push([a,b]); self.assertEqual(models.get_node(bid)['source_active'],1)
+        self.assertEqual(len(models.list_nodes()),2)
+
+    def test_append_separate_source_and_merge(self):
+        self.push([node()])
+        self.push([node('host-add','add-1',24443)],source='host:sing-box-extra',mode='merge')
+        self.push([node('host-add-2','add-2',24444)],source='host:sing-box-extra',mode='merge')
+        self.push([node()])
+        self.assertEqual(len(models.list_nodes(only_enabled=True)),3)
+
+    def test_bad_batch_does_not_write_or_call_dns(self):
+        self.push([node()]); bad=node('bad','bad',0)
+        good=node(port=444);good.update(domain='node.example.com',ip='192.0.2.10')
+        with patch.object(cloudflare,'upsert_a_record') as dns:
+            self.assertEqual(self.push([good,bad]).status_code,400)
+            dns.assert_not_called()
+        self.assertEqual(models.list_nodes()[0]['port'],443)
+        self.assertEqual(self.push([]).status_code,400)
+        self.assertEqual(self.push([node(),node()]).status_code,400)
+
+    def test_conflict_rolls_back_prior_item(self):
+        self.push([node()])
+        for port in [555,556]: models.create_node(node('ambiguous','unused',port))
+        changed=node(port=444)
+        self.assertEqual(self.push([changed,node('ambiguous','ambiguous',557)]).status_code,409)
+        self.assertEqual(models.list_nodes()[0]['port'],443)
+
+    def test_dns_failure_no_db_update(self):
+        self.push([node()]); n=node();n.update(domain='node.example.com',ip='192.0.2.20')
+        with patch.object(cloudflare,'enabled',return_value=True), patch.object(cloudflare,'upsert_a_record',side_effect=cloudflare.CFError('test')):
+            self.assertEqual(self.push([n]).status_code,502)
+        self.assertEqual(models.list_nodes()[0]['server'],'192.0.2.10')
+
+    def test_shared_dns_preserved_single_and_bulk(self):
+        ids=[]
+        for port in [443,8443]:
+            n=node(port=port);n['domain']='node.example.com';ids.append(models.create_node(n))
+        with patch.object(cloudflare,'delete_a_record') as dns:
+            self.assertEqual(self.client.delete('/api/admin/nodes/'+str(ids[0])).status_code,200)
+            self.assertEqual(self.client.post('/api/admin/nodes/bulk-delete',json={'ids':[ids[1]]}).json['deleted'],1)
+            dns.assert_not_called()
+
+    def test_legacy_cleanup_is_safe_and_push_compatible(self):
+        nid=models.create_node(node())
+        headers={'Authorization':'Bearer test-push-only'}
+        r=self.client.post('/api/nodes/cleanup',json={'name_prefix':'host-'},headers=headers)
+        self.assertEqual(r.status_code,410);self.assertIsNotNone(models.get_node(nid))
+        self.assertEqual(self.client.post('/api/nodes/push',json=[node()],headers=headers).status_code,200)
+        self.assertEqual(len(models.list_nodes()),1)
+
+    def test_templates_sanitized_on_migration_and_save_rejected(self):
+        for target,content in [('loon','ca-p12 = secret\nca-passphrase = pw\n{{NODES}}'),('quanx','[mitm]\np12=secret\npassphrase=pw\n{{NODES}}')]:
+            models.set_setting('template:'+target,content)
+            self.assertNotIn('secret',models.get_template(target))
+            models.init_db()
+            self.assertNotIn('secret',models.get_setting('template:'+target))
+            self.assertEqual(self.client.put('/api/admin/templates/'+target,json={'content':content}).status_code,400)
+            self.assertEqual(self.client.post('/api/admin/templates/'+target+'/reset').status_code,200)
+            self.assertNotIn('secret',models.get_template(target))
+
+    def test_cross_process_template_freshness(self):
+        models.set_template('clash','old')
+        self.assertEqual(models.get_template('clash'),'old')
+        env=dict(os.environ,DB_PATH=models.DB_PATH,PYTHONPATH=str(ROOT/'backend'))
+        subprocess.run([sys.executable,'-c','import models;models.set_template("clash","new")'],env=env,check=True)
+        self.assertEqual(models.get_template('clash'),'new')
+
+    def test_two_workers_migrate_same_legacy_schema(self):
+        with models.get_db() as c:
+            c.execute("DROP INDEX idx_nodes_source")
+            for col in ['source_id','source_key','source_active']:
+                c.execute('ALTER TABLE nodes DROP COLUMN '+col)
+        env=dict(os.environ,DB_PATH=models.DB_PATH,PYTHONPATH=str(ROOT/'backend'))
+        processes=[subprocess.Popen([sys.executable,'-c','import models;models.init_db()'],env=env,stderr=subprocess.PIPE) for _ in range(2)]
+        for proc in processes:
+            _,err=proc.communicate(timeout=15)
+            self.assertEqual(proc.returncode,0,err)
+
+    def test_node_edit_retains_hidden_real_ip(self):
+        n=node();n['real_ip']='192.0.2.10';nid=models.create_node(n)
+        self.assertEqual(self.client.put('/api/admin/nodes/'+str(nid),json=models.get_node(nid)).status_code,200)
+        with models.get_db() as c:
+            self.assertEqual(c.execute('SELECT real_ip FROM nodes').fetchone()[0],'192.0.2.10')
+
+    def test_expiry_clear_and_omission(self):
+        token=models.create_token(expire_at='2030-01-01T00:00:00');t=models.get_token(token)
+        self.client.put('/api/admin/tokens/'+str(t['id']),json={'label':'new'})
+        self.assertEqual(models.get_token(token)['expire_at'],'2030-01-01T00:00:00')
+        self.client.put('/api/admin/tokens/'+str(t['id']),json={'expire_at':None})
+        self.assertIsNone(models.get_token(token)['expire_at'])
+
+    def test_udp_probe_not_marked_dead(self):
+        n=node();n.update(type='tuic',params={'uuid':'test','password':'test'});models.create_node(n)
+        with patch('socket.create_connection') as connect:
+            r=self.client.post('/api/admin/nodes/healthcheck',json={})
+            self.assertIsNone(r.json['results'][0]['alive']);connect.assert_not_called()
+
+    def test_export_contains_uncheckpointed_wal(self):
+        writer=sqlite3.connect(models.DB_PATH)
+        self.addCleanup(writer.close)
+        writer.execute('PRAGMA wal_autocheckpoint=0')
+        writer.execute("INSERT INTO settings(key,value) VALUES ('wal-test','yes')");writer.commit()
+        self.assertTrue(Path(models.DB_PATH+'-wal').stat().st_size>0)
+        exported=self.client.get('/api/admin/backup/export')
+        path=Path(self.tmp.name)/'export.db';path.write_bytes(exported.data);validate(path)
+        with sqlite3.connect(path) as c:
+            self.assertEqual(c.execute("SELECT value FROM settings WHERE key='wal-test'").fetchone()[0],'yes')
+
+    def test_restore_upload_stages_without_mutating(self):
+        models.create_node(node())
+        exported=self.client.get('/api/admin/backup/export').data
+        models.create_node(node('second','second',8443))
+        r=self.client.post('/api/admin/backup/import',data={'file':(io.BytesIO(exported),'old.db')})
+        self.assertEqual(r.status_code,202);self.assertTrue(r.json['staged'])
+        self.assertEqual(len(models.list_nodes()),2)
+        validate(Path(self.tmp.name)/r.json['filename'])
+        r=self.client.post('/api/admin/backup/import',data={'file':(io.BytesIO(b'broken'),'bad.db')})
+        self.assertEqual(r.status_code,400);self.assertEqual(len(models.list_nodes()),2)
+
+    def test_subscription_targets_and_token_boundaries(self):
+        models.create_node(node());token=models.create_token(region_filter=['jp'])
+        for target in ['clash','clash-classic','stash','clash-nodes','v2ray','shadowrocket','shadowrocket-conf','loon','quanx']:
+            r=self.client.get(f'/sub/{token}?target={target}')
+            self.assertEqual(r.status_code,200,target);self.assertTrue(r.data)
+        self.assertEqual(self.client.get('/api/health').status_code,200)
+        models.set_token_enabled(models.get_token(token)['id'],False)
+        self.assertEqual(self.client.get('/sub/'+token).status_code,404)
+
+
+
+    def test_p0_clean_templates_and_node_filter(self):
+        import api.templates as tpl_mod
+        banned = ('haijiao', 'lsp.conf', 'JD_DailyBonus', 'usbeibao', 'SoftwareUpdate.sgmodule', 'BoxJs')
+        for target, content in tpl_mod.DEFAULTS.items():
+            for word in banned:
+                self.assertNotIn(word, content, f'{target} 仍残留私人或灰产规则: {word}')
+        # 验证快照不残留 -wal/-shm
+        snap_file = Path(self.tmp.name) / 'check_clean.db'
+        snapshot(models.DB_PATH, snap_file)
+        self.assertFalse(Path(str(snap_file) + '-wal').exists())
+        self.assertFalse(Path(str(snap_file) + '-shm').exists())
+        # 验证 Token node_filter 更新与订阅过滤闭环
+        n1 = models.create_node(node('n1', 'k1', 443))
+        n2 = models.create_node(node('n2', 'k2', 8443))
+        tok_str = models.create_token(label='friend', node_filter=[n1, n2])
+        tok = models.get_token(tok_str)
+        self.assertEqual(self.client.put(f"/api/admin/tokens/{tok['id']}", json={'node_filter': [n2]}).status_code, 200)
+        self.assertEqual(models.get_token(tok_str)['node_filter'], [n2])
+        sub_txt = self.client.get(f'/sub/{tok_str}?target=clash').data.decode()
+        self.assertIn('port: 8443', sub_txt)
+        self.assertNotIn('port: 443', sub_txt)
+
+
+class ScriptTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name);self.bin=self.root/'bin';self.bin.mkdir()
+        self.env=dict(os.environ,PATH=str(self.bin)+':'+os.environ['PATH'])
+
+    def stub(self,name,text):
+        p=self.bin/name;p.write_text('#!/usr/bin/env python3\n'+text);p.chmod(0o755)
+
+    def test_push_four_and_reality_only_and_server_failure(self):
+        self.stub('curl', '''import json,os,sys
+args=sys.argv[1:];data=json.loads(args[args.index('--data-binary')+1]);open(os.environ['CAPTURE'],'w').write(json.dumps(data))
+if os.environ.get('FAIL_HTTP'): sys.exit(22)
+print(json.dumps(dict(ok=True,sync_version=1,deactivated=0,results=[dict(id=i+1,created=True) for i,n in enumerate(data['nodes'])])))
+''')
+        env=dict(self.env,SUB_API='http://test.invalid',PUSH_TOKEN='test',SERVER_IP='192.0.2.10',REGION='jp',NODE_NAME='host',
+                 UUID='test',realityPublicKey='a'*43,realityDestDomain='example.com',HY2_PORT='1443',HY2_PASSWORD='quote"newline\n',
+                 TUIC_PORT='2443',TUIC_UUID='test',TUIC_PASSWORD='test',SS_PORT='3443',SS_PASSWORD='test',CAPTURE=str(self.root/'payload'))
+        r=subprocess.run(['bash',str(ROOT/'push_to_sub.sh')],env=env,capture_output=True,text=True)
+        self.assertEqual(r.returncode,0,r.stderr);payload=json.loads((self.root/'payload').read_text())
+        self.assertEqual(len(payload['nodes']),4);self.assertEqual(payload['nodes'][1]['params']['password'],'quote"newline\n')
+        for key in ['HY2_PORT','HY2_PASSWORD','TUIC_PORT','TUIC_UUID','TUIC_PASSWORD','SS_PORT','SS_PASSWORD']:env.pop(key)
+        env.update(PUSH_MODE='reality',SOURCE_KEY='reality-add-20000')
+        r=subprocess.run(['bash',str(ROOT/'push_to_sub.sh')],env=env,capture_output=True,text=True)
+        self.assertEqual(r.returncode,0,r.stderr);payload=json.loads((self.root/'payload').read_text())
+        self.assertEqual(len(payload['nodes']),1);self.assertEqual(payload['mode'],'merge');self.assertEqual(payload['source_id'],'host:sing-box-extra')
+        env['FAIL_HTTP']='1';self.assertNotEqual(subprocess.run(['bash',str(ROOT/'push_to_sub.sh')],env=env,capture_output=True).returncode,0)
+
+    def test_xray_multiple_reality_keeps_each_sni(self):
+        config=self.root/'xray.json'
+        config.write_text(json.dumps({'inbounds':[
+            {'tag':f'reality-{i}','protocol':'vless','port':443+i,'settings':{'clients':[{'id':'test'}]},
+             'streamSettings':{'security':'reality','network':'tcp','realitySettings':{'publicKey':'a'*43,'shortIds':[''],'serverNames':[f'sni{i}.example.com']}}}
+            for i in [1,2]]}))
+        self.stub('curl', r'''import json,os,sys
+args=sys.argv[1:];data=json.loads(args[args.index('--data-binary')+1]);open(os.environ['CAPTURE'],'w').write(json.dumps(data))
+print(json.dumps(dict(ok=True,sync_version=1,deactivated=0,results=[dict(id=i+1) for i,n in enumerate(data['nodes'])])))
+''')
+        env=dict(self.env,XRAY_CONFIG=str(config),NGINX_MAIN=str(self.root/'absent-nginx'),NODE_DOMAIN='node.example.com',NODE_REGION='jp',NODE_NAME='host',SUB_API='http://test.invalid',PUSH_TOKEN='test',CAPTURE=str(self.root/'payload'))
+        r=subprocess.run(['bash',str(ROOT/'xray_to_sub.sh')],env=env,capture_output=True,text=True)
+        self.assertEqual(r.returncode,0,r.stderr)
+        payload=json.loads((self.root/'payload').read_text())
+        self.assertEqual([n['params']['sni'] for n in payload['nodes']],['sni1.example.com','sni2.example.com'])
+        self.assertEqual([n['source_key'] for n in payload['nodes']],['reality:reality-1','reality:reality-2'])
+
+    def test_route_patch_retains_existing_rules(self):
+        script=(ROOT/'reality.sh').read_text().split('patchRoute() {',1)[1]
+        program=script.split("jq --arg blockbt",1)[1].split("'",2)[1]
+        original={'outbounds':[{'type':'direct','tag':'direct'}], 'route':{'final':'direct','rules':[{'domain':['example.com'],'outbound':'direct'}]}}
+        result=subprocess.run(['jq','--arg','blockbt','1',program],input=json.dumps(original),capture_output=True,text=True,check=True)
+        modified=json.loads(result.stdout)
+        self.assertEqual(modified['route']['final'],'direct')
+        self.assertEqual(modified['route']['rules'][1:],original['route']['rules'])
+        result=subprocess.run(['jq','--arg','blockbt','0',program],input=json.dumps(modified),capture_output=True,text=True,check=True)
+        self.assertEqual(json.loads(result.stdout)['route'],original['route'])
+
+    def test_offline_restore_success_invalid_and_rollback(self):
+        appdir=self.root/'app';(appdir/'data').mkdir(parents=True);(appdir/'backend').symlink_to(ROOT/'backend',target_is_directory=True)
+        (appdir/'.env').write_text('');(appdir/'docker-compose.yml').write_text('services: {}')
+        previous=models.DB_PATH
+        try:
+            models.DB_PATH=str(appdir/'data/sub.db');models.init_db();models.set_setting('marker','old')
+            backup=self.root/'candidate.db';snapshot(models.DB_PATH,backup)
+            with sqlite3.connect(backup) as c:c.execute("UPDATE settings SET value='new' WHERE key='marker'")
+            self.stub('docker', r'''import os,sys
+with open(os.environ['DOCKER_LOG'],'a') as f:f.write(' '.join(sys.argv[1:])+'\n')
+if 'exec' in sys.argv and os.environ.get('FAIL_HEALTH')=='1':sys.exit(1)
+''')
+            self.stub('sleep','pass\n')
+            env=dict(self.env,APP_DIR=str(appdir),RESTORE_DB=str(backup),RESTORE_YES='1',DOCKER_LOG=str(self.root/'docker.log'))
+            r=subprocess.run(['bash',str(ROOT/'restore.sh')],env=env,capture_output=True,text=True)
+            self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(models.get_setting('marker'),'new')
+            models.set_setting('marker','before-failure');env['FAIL_HEALTH']='1'
+            r=subprocess.run(['bash',str(ROOT/'restore.sh')],env=env,capture_output=True,text=True)
+            self.assertNotEqual(r.returncode,0);self.assertEqual(models.get_setting('marker'),'before-failure')
+            log=self.root/'docker.log';log.write_text('');bad=self.root/'bad.db';bad.write_text('bad');env['RESTORE_DB']=str(bad)
+            r=subprocess.run(['bash',str(ROOT/'restore.sh')],env=env,capture_output=True,text=True)
+            self.assertNotEqual(r.returncode,0);self.assertNotIn('stop',log.read_text());self.assertEqual(models.get_setting('marker'),'before-failure')
+        finally:models.DB_PATH=previous
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
