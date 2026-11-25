@@ -347,6 +347,8 @@ class BackendTests(unittest.TestCase):
         for marker in ('id="sm-early-theme"', 'data-accent="ocean"', 'font-size: 16px', 'safe-area-inset-bottom'):
             self.assertIn(marker, fe)
         self.assertNotIn('hide-sm', fe)
+        self.assertIn('cycleAccent', fe)
+        self.assertNotIn('palette-bar', fe)
         # 验证首页 HTTP 200 正常下发新版静态页
         r = self.client.get('/')
         self.assertEqual(r.status_code, 200)

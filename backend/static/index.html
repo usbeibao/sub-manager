@@ -287,35 +287,15 @@
     flex-shrink: 0;
   }
 
-  /* 主题色板圆点 */
-  .palette-bar {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 8px;
-    background: var(--border2);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-  }
-  .swatch {
-    width: 14px;
-    height: 14px;
+  /* 单按钮循环主题色指示点 (对齐 search 交互) */
+  .accent-dot {
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-    cursor: pointer;
-    border: 2px solid transparent;
-    padding: 0;
-    transition: transform .15s, box-shadow .15s;
+    background: var(--accent-grad);
+    box-shadow: 0 0 8px var(--accent);
+    flex-shrink: 0;
   }
-  .swatch:hover { transform: scale(1.15); }
-  .swatch.active {
-    border-color: #fff;
-    box-shadow: 0 0 0 2px var(--accent);
-    transform: scale(1.1);
-  }
-  .swatch.emerald { background: linear-gradient(135deg, #10b981, #0ea5e9); }
-  .swatch.ocean   { background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
-  .swatch.amber   { background: linear-gradient(135deg, #f59e0b, #ea580c); }
-  .swatch.neon    { background: linear-gradient(135deg, #ec4899, #8b5cf6); }
 
   /* 主容器与 Bento 统计栏 */
   .container {
@@ -744,9 +724,27 @@
     input, select, textarea { font-size: 16px !important; }
     textarea { font-size: 13px !important; }
 
-    .header-inner { padding: 10px 14px; }
-    .brand-sub { display: none; }
-    .nav-strip { padding: 8px 14px; }
+    .header-inner { padding: 10px 12px; gap: 8px; }
+    .brand { flex: 1; min-width: 0; gap: 8px; }
+    .brand-title { font-size: 15.5px; gap: 6px; min-width: 0; }
+    .brand-en, .brand-sub, .kbd-hint { display: none; }
+    .header-actions { gap: 6px; flex-shrink: 0; }
+    .header-actions button.sm { padding: 0 9px; height: 32px; font-size: 12px; }
+    .nav-strip { padding: 8px 12px; overflow: visible; }
+    .nav-tools {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .nav-tools button.sm { width: 100%; height: 34px; padding: 0 6px; font-size: 12px; }
+    .node-ops {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .node-ops button.sm { width: 100%; height: 34px; }
     .container { padding: 0 12px; }
     .bento-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
     .stat-card { padding: 12px 14px; border-radius: 12px; }
@@ -896,16 +894,15 @@
         <div class="brand">
           <span v-html="logoSvg"></span>
           <div>
-            <div class="brand-title">星枢 · SubHub</div>
+            <div class="brand-title">星枢<span class="brand-en"> · SubHub</span></div>
             <div style="font-size:11.5px;color:var(--muted)">Cinema Glass 订阅分发中心</div>
           </div>
         </div>
-        <button class="sm" @click="cycleTheme" :title="'当前主题: '+themeLabel+' (点击切换)'">{{themeIcon}} {{themeLabel}}</button>
-      </div>
-      <div class="row" style="justify-content:center;margin-bottom:16px">
-        <div class="palette-bar">
-          <button v-for="ac in accents" :key="ac.v" class="swatch" :class="[ac.v, {active:accent===ac.v}]"
-            @click="setAccent(ac.v)" :title="'主题色: '+ac.n"></button>
+        <div class="row header-actions" style="flex-wrap:nowrap;gap:6px">
+          <button class="sm" @click="cycleAccent" :title="'当前主题色: '+accentName+' (点击切换)'">
+            <span class="accent-dot"></span><span>{{accentShort}}</span>
+          </button>
+          <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel+' (点击切换)'">{{themeIcon}} {{themeLabel}}</button>
         </div>
       </div>
       <label>管理员密码</label>
@@ -923,35 +920,34 @@
           <span v-html="logoSvg"></span>
           <div>
             <div class="brand-title">
-              星枢 · Sub-Manager
+              <span>星枢<span class="brand-en"> · Sub-Manager</span></span>
               <span class="badge accent">v2.4</span>
             </div>
             <div class="brand-sub">自建节点集中编排与多客户端纯净订阅分发</div>
           </div>
         </div>
-        <div class="row" style="flex-wrap:nowrap">
-          <div class="palette-bar" title="切换主题渐变色">
-            <button v-for="ac in accents" :key="ac.v" class="swatch" :class="[ac.v, {active:accent===ac.v}]"
-              @click="setAccent(ac.v)" :title="ac.n"></button>
-          </div>
+        <div class="row header-actions" style="flex-wrap:nowrap">
+          <button class="sm" @click="cycleAccent" :title="'当前配色: '+accentName+' (点击切换)'">
+            <span class="accent-dot"></span><span>{{accentShort}}</span>
+          </button>
           <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel+' (点击切换)'">
             <span>{{themeIcon}}</span><span>{{themeLabel}}</span>
           </button>
           <button class="sm" @click="logout">登出</button>
         </div>
       </div>
-      <!-- 第二行独立通栏工具条 (桌面与移动端全功能保留，零隐藏) -->
+      <!-- 第二行独立通栏工具条 (桌面横排，手机端自动转为对齐的 3×2 等宽矩阵) -->
       <div class="nav-strip-wrap">
         <div class="nav-strip">
           <div class="nav-tools">
             <button class="sm soft" @click="openPreview">🔮 订阅预览</button>
             <button class="sm" @click="openTemplates">📐 订阅模板</button>
             <button class="sm" @click="openSyncLogs">🕒 同步记录</button>
-            <button class="sm" @click="showPush=true">🔑 部署Token</button>
+            <button class="sm" @click="showPush=true">🔑 部署密钥</button>
             <button class="sm" @click="showBackup=true">💾 数据备份</button>
-            <button class="sm" @click="showPw=true">🔒 改密码</button>
+            <button class="sm" @click="showPw=true">🔒 修改密码</button>
           </div>
-          <span class="muted" style="font-size:11.5px;white-space:nowrap">快捷键: <kbd class="badge">/</kbd> 搜索节点 · <kbd class="badge">Esc</kbd> 关弹窗</span>
+          <span class="muted kbd-hint" style="font-size:11.5px;white-space:nowrap">快捷键: <kbd class="badge">/</kbd> 搜索节点 · <kbd class="badge">Esc</kbd> 关弹窗</span>
         </div>
       </div>
     </header>
@@ -991,7 +987,7 @@
               <button v-if="searchQuery" class="search-clear" @click="searchQuery=''" title="清空">×</button>
             </div>
           </div>
-          <div class="row">
+          <div class="row node-ops">
             <button class="sm" @click="validateConfig">🩺 检测配置</button>
             <button class="sm" @click="healthCheck">📶 检测活性</button>
             <button class="sm" @click="showImport=true">📋 粘贴导入</button>
@@ -1587,10 +1583,10 @@ createApp({
       theme: savedTheme,
       accent: localStorage.getItem('sm_accent') || 'emerald',
       accents:[
-        {v:'emerald', n:'翡翠极光'},
-        {v:'ocean',   n:'深空星海'},
-        {v:'amber',   n:'曜石流金'},
-        {v:'neon',    n:'赛博霓虹'},
+        {v:'emerald', s:'翡翠', n:'翡翠极光'},
+        {v:'ocean',   s:'星海', n:'深空星海'},
+        {v:'amber',   s:'流金', n:'曜石流金'},
+        {v:'neon',    s:'霓虹', n:'赛博霓虹'},
       ],
       logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#161d2e"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.12)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="3.8" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="var(--accent)"/><circle cx="42" cy="18" r="4" fill="var(--accent2)"/><circle cx="42" cy="46" r="4" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="var(--accent)"/></svg>`,
       flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',other:'🌐'},
@@ -1625,6 +1621,9 @@ createApp({
     /* 显示当前所处模式状态 (对齐星映 Nebula 规范) */
     themeIcon(){ return this.theme==='system'?'⚙️':(this.theme==='light'?'☀️':'🌙'); },
     themeLabel(){ return this.theme==='system'?'自动':(this.theme==='light'?'浅色':'深色'); },
+    accentObj(){ return this.accents.find(a=>a.v===this.accent)||this.accents[0]; },
+    accentShort(){ return this.accentObj.s; },
+    accentName(){ return this.accentObj.n; },
     paramsHint(){
       const t=this.nodeForm.type;
       return t&&this.paramsTemplates[t] ? '参考模板: '+this.paramsTemplates[t] : '';
@@ -1736,6 +1735,12 @@ createApp({
       this.accent = a;
       localStorage.setItem('sm_accent', a);
       this.applyAccent();
+    },
+    cycleAccent(){
+      const idx = this.accents.findIndex(a=>a.v===this.accent);
+      const next = this.accents[(idx + 1) % this.accents.length];
+      this.setAccent(next.v);
+      this.showToast('已切换配色: ' + next.n);
     },
     async api(url,opts={}){
       opts.headers={'Content-Type':'application/json',...(opts.headers||{})};
