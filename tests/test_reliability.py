@@ -389,6 +389,57 @@ class BackendTests(unittest.TestCase):
         self.assertIn("this.api('/api/bootstrap')", fe)
 
 
+
+    def test_p7_init_ipv6_dns_online_mode(self):
+        import os, stat, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            bin_dir = td_p / 'bin'
+            bin_dir.mkdir()
+
+            def write_mock(name, body):
+                p = bin_dir / name
+                p.write_text('#!/bin/bash\n' + body + '\n', encoding='utf-8')
+                p.chmod(p.stat().st_mode | stat.S_IEXEC)
+
+            write_mock('chattr', 'exit 0')
+            write_mock('dig', 'echo 2606:4700::6810:84e5')
+
+            # 场景1: 双栈机器 + SmartDNS 运行中 -> 自动补齐 [::1]:53 与 IPv6 上游
+            write_mock('ip', 'if [[ "$1" == "-6" ]]; then echo "inet6 2001:db8::1/64 scope global"; else echo "inet 198.51.100.2/24 scope global"; fi')
+            write_mock('systemctl', 'exit 0')
+            resolv = td_p / 'resolv.conf'
+            smart = td_p / 'smartdns.conf'
+            resolv.write_text('nameserver 127.0.0.1\n', encoding='utf-8')
+            smart.write_text('bind 127.0.0.1:53\nserver-https https://1.1.1.1/dns-query\n', encoding='utf-8')
+
+            env = {
+                **os.environ,
+                'PATH': f"{bin_dir}:{os.environ.get('PATH', '')}",
+                'SM_SKIP_ROOT': '1',
+                'RESOLV_CONF': str(resolv),
+                'SMARTDNS_CONF': str(smart),
+            }
+            r1 = subprocess.run(['bash', str(ROOT / 'init.sh'), '--ipv6-dns'], env=env, capture_output=True, text=True)
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertIn('bind [::1]:53', smart.read_text(encoding='utf-8'))
+            self.assertIn('2606:4700:4700::1111', smart.read_text(encoding='utf-8'))
+            self.assertEqual(
+                resolv.read_text(encoding='utf-8').strip().splitlines(),
+                ['nameserver 127.0.0.1', 'nameserver ::1', 'nameserver 2606:4700:4700::1111'],
+            )
+
+            # 场景2: 纯 IPv6 机器 + 未装 SmartDNS -> 严格写入 3 条纯 IPv6 nameserver
+            write_mock('ip', 'if [[ "$1" == "-6" ]]; then echo "inet6 2001:db8::1/64 scope global"; else exit 0; fi')
+            write_mock('systemctl', 'exit 1')
+            r2 = subprocess.run(['bash', str(ROOT / 'init.sh'), '--ipv6-dns'], env=env, capture_output=True, text=True)
+            self.assertEqual(r2.returncode, 0, r2.stderr)
+            self.assertEqual(
+                resolv.read_text(encoding='utf-8').strip().splitlines(),
+                ['nameserver 2606:4700:4700::1111', 'nameserver 2001:4860:4860::8888', 'nameserver 2606:4700:4700::1001'],
+            )
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

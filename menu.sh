@@ -178,6 +178,7 @@ while true; do
   echo "  4) 系统初始化 (init.sh)"
   echo "  5) 节点状态查看"
   echo "  9) 重新配置 (SUB_API/Token/地区)"
+  echo "  10) 无损启用/修复 IPv6 双栈 DNS (存量机热更)"
   echo "  0) 退出"
   c $GREEN "╚════════════════════════════════╝"
   read -rp " 选择: " choice
@@ -190,6 +191,7 @@ while true; do
     9) SUB_API=""; PUSH_TOKEN=""; NODE_NAME="$(hostname)"
        NODE_REGION=""; NODE_DOMAIN=""; CF_API_TOKEN=""
        ensure_push_cfg ;;
+    10) bash "${SCRIPT_DIR:-$(cd "$(dirname "$0")" && pwd)}/init.sh" --ipv6-dns ;;
     0) exit 0 ;;
     *) c $RED " 无效选择" ;;
   esac

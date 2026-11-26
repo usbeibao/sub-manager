@@ -4,6 +4,7 @@
 # 用法:
 #   bash init.sh [github_username] [new_user]
 #   SSH_PORT=2222 bash init.sh myghuser frank   # 自定义SSH端口
+#   bash init.sh --ipv6-dns                     # 存量代理服务器无损新增/修复 IPv6 DNS (不改SSH/不重启)
 #
 # 安全设计:
 #   - GitHub 用户名 + 新用户必传, 且 SSH key 成功拉取(非空)才会关闭密码登录
@@ -25,8 +26,11 @@ coloredEcho() { echo -e "${1}${@:2}${PLAIN}"; }
 GH_USER="${1:-}"
 NEW_USER="${2:-}"
 SSH_PORT="${SSH_PORT:-38658}"   # 可用环境变量覆盖
+RESOLV_CONF="${RESOLV_CONF:-/etc/resolv.conf}"
+SMARTDNS_CONF="${SMARTDNS_CONF:-/etc/smartdns/smartdns.conf}"
 
 checkRoot() {
+  [[ "${SM_SKIP_ROOT:-0}" == "1" ]] && return 0
   if [[ "$(id -u)" != "0" ]]; then
     coloredEcho $RED " 请以 root 身份执行该脚本"
     exit 1
@@ -186,18 +190,18 @@ hasGlobalIPv4() {
 
 writeResolvConf() {
   local mode="${1:-direct}"
-  chattr -i /etc/resolv.conf 2>/dev/null || true
-  [[ -L /etc/resolv.conf ]] && rm -f /etc/resolv.conf
+  chattr -i "$RESOLV_CONF" 2>/dev/null || true
+  [[ -L "$RESOLV_CONF" ]] && rm -f "$RESOLV_CONF"
 
   if [[ "$mode" == "smartdns" ]]; then
     if hasGlobalIPv6; then
-      cat > /etc/resolv.conf <<-EOF
+      cat > "$RESOLV_CONF" <<-EOF
 nameserver 127.0.0.1
 nameserver ::1
 nameserver 2606:4700:4700::1111
 EOF
     else
-      cat > /etc/resolv.conf <<-EOF
+      cat > "$RESOLV_CONF" <<-EOF
 nameserver 127.0.0.1
 nameserver 1.1.1.1
 nameserver 8.8.8.8
@@ -206,26 +210,26 @@ EOF
   else
     # 未启用 SmartDNS 时的直接回退策略 (严格遵守 glibc 最多 3 条 nameserver 限制)
     if hasGlobalIPv4 && hasGlobalIPv6; then
-      cat > /etc/resolv.conf <<-EOF
+      cat > "$RESOLV_CONF" <<-EOF
 nameserver 1.1.1.1
 nameserver 2606:4700:4700::1111
 nameserver 8.8.8.8
 EOF
     elif hasGlobalIPv6; then
-      cat > /etc/resolv.conf <<-EOF
+      cat > "$RESOLV_CONF" <<-EOF
 nameserver 2606:4700:4700::1111
 nameserver 2001:4860:4860::8888
 nameserver 2606:4700:4700::1001
 EOF
     else
-      cat > /etc/resolv.conf <<-EOF
+      cat > "$RESOLV_CONF" <<-EOF
 nameserver 1.1.1.1
 nameserver 8.8.8.8
 nameserver 1.0.0.1
 EOF
     fi
   fi
-  chattr +i /etc/resolv.conf 2>/dev/null || true
+  chattr +i "$RESOLV_CONF" 2>/dev/null || true
 }
 
 # ---------- nexttrace ----------
@@ -261,7 +265,7 @@ smartdns_install() {
   fi
   dpkg -i /tmp/smartdns.deb >/dev/null 2>&1; rm -f /tmp/smartdns.deb
 
-  local conf=/etc/smartdns/smartdns.conf
+  local conf="$SMARTDNS_CONF"
   sed -ri '/^bind(-tcp)? /d' "$conf" 2>/dev/null || true
   cat >> "$conf" <<-EOF
 bind 127.0.0.1:53
@@ -294,8 +298,83 @@ EOF
   fi
 }
 
+# ---------- 存量服务器无损新增/修复 IPv6 DNS (--ipv6-dns) ----------
+upgrade_ipv6_dns_online() {
+  coloredEcho $BLUE "\n========== 存量服务器无损启用 IPv4/IPv6 双栈 DNS ==========\n"
+  local v4_st="无" v6_st="无"
+  hasGlobalIPv4 && v4_st="有"
+  hasGlobalIPv6 && v6_st="有"
+  coloredEcho $GREEN " 网卡公网地址检测: IPv4=${v4_st} | IPv6=${v6_st}"
+
+  if systemctl is-active --quiet smartdns 2>/dev/null && [[ -f "$SMARTDNS_CONF" ]]; then
+    coloredEcho $BLUE " 检测到运行中的 SmartDNS，正在增量补齐 IPv6 监听与上游..."
+    local bak="${SMARTDNS_CONF}.bak.$(date +%s)"
+    cp -a "$SMARTDNS_CONF" "$bak"
+
+    grep -qE '^bind \[::1\]:53' "$SMARTDNS_CONF" || echo "bind [::1]:53" >> "$SMARTDNS_CONF"
+    grep -qE '^bind-tcp \[::1\]:53' "$SMARTDNS_CONF" || echo "bind-tcp [::1]:53" >> "$SMARTDNS_CONF"
+    grep -q "2606:4700:4700::1111" "$SMARTDNS_CONF" || cat >> "$SMARTDNS_CONF" <<-EOF
+
+# IPv6 Upstreams (Added by init.sh --ipv6-dns)
+server 1.1.1.1 -bootstrap-dns
+server 2606:4700:4700::1111 -bootstrap-dns
+server 2001:4860:4860::8888
+server-https https://cloudflare-dns.com/dns-query
+EOF
+    if systemctl restart smartdns >/dev/null 2>&1 && systemctl is-active --quiet smartdns 2>/dev/null; then
+      writeResolvConf smartdns
+      coloredEcho $GREEN " ✓ SmartDNS 双栈热更成功 (配置已备份至 ${bak})"
+    else
+      coloredEcho $RED " ⚠ SmartDNS 重启异常，正在回滚原配置并写入直连双栈 DNS..."
+      cp -a "$bak" "$SMARTDNS_CONF"
+      systemctl restart smartdns >/dev/null 2>&1 || true
+      writeResolvConf direct
+    fi
+  else
+    coloredEcho $BLUE " 未启用 SmartDNS，直接更新 ${RESOLV_CONF} 双栈公共 DNS..."
+    [[ -f "$RESOLV_CONF" && ! -L "$RESOLV_CONF" ]] && cp -a "$RESOLV_CONF" "${RESOLV_CONF}.bak.$(date +%s)" 2>/dev/null || true
+    writeResolvConf direct
+    coloredEcho $GREEN " ✓ ${RESOLV_CONF} 已更新并重新加锁 (chattr +i)"
+  fi
+
+  coloredEcho $BLUE "\n--- 当前 ${RESOLV_CONF} 内容 ---"
+  cat "$RESOLV_CONF"
+
+  coloredEcho $BLUE "\n--- 只读检查本机代理内核 DNS 策略 ---"
+  local found_cfg=0
+  for cfg in /etc/sing-box/config.json /usr/local/etc/xray/config.json /etc/xray/config.json; do
+    if [[ -f "$cfg" ]]; then
+      found_cfg=1
+      echo " 发现代理配置: $cfg"
+      if grep -nE "ipv4_only|UseIPv4|domainStrategy|domain_strategy" "$cfg" 2>/dev/null; then
+        coloredEcho $YELLOW " ↳ 注意: 上述字段限制了地址族策略，如需走 IPv6 出站请按需改为 prefer_ipv4 / AsIs"
+      else
+        coloredEcho $GREEN " ↳ 未限制 IPv4-only，默认跟随系统双栈解析 ✓"
+      fi
+    fi
+  done
+  [[ "$found_cfg" == "0" ]] && echo " (未在默认路径发现 sing-box / Xray 配置文件)"
+
+  coloredEcho $BLUE "\n--- 验证 AAAA 记录解析 ---"
+  local aaaa=""
+  if command -v dig >/dev/null 2>&1; then
+    aaaa=$(dig +short +time=2 +tries=1 AAAA www.cloudflare.com 2>/dev/null | head -n 2 || true)
+  elif command -v getent >/dev/null 2>&1; then
+    aaaa=$(getent ahostsv6 www.cloudflare.com 2>/dev/null | awk '{print $1}' | sort -u | head -n 2 || true)
+  fi
+  if [[ -n "$aaaa" ]]; then
+    coloredEcho $GREEN " ✓ AAAA 解析正常: $(echo "$aaaa" | tr '\n' ' ')"
+  else
+    coloredEcho $YELLOW " ⚠ AAAA 解析暂未返回结果，请检查上游 UDP/TCP 53 或 443 出站连通性"
+  fi
+}
+
 # ---------- 主流程 ----------
 checkRoot
+if [[ "${1:-}" == "--ipv6-dns" || "${1:-}" == "--dns-only" ]]; then
+  upgrade_ipv6_dns_online
+  exit 0
+fi
 checkAptSource
 installBaseTools
 fail2ban_install
