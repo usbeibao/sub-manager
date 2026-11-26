@@ -168,53 +168,130 @@ changeSshPort() {
   systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
 }
 
+# ---------- 辅助: 检测架构与公网地址族 ----------
+detectArchTag() {
+  case "$(uname -m)" in
+    aarch64|arm64) echo "arm64" ;;
+    *)             echo "amd64" ;;
+  esac
+}
+
+hasGlobalIPv6() {
+  ip -6 addr show scope global 2>/dev/null | grep -q "inet6"
+}
+
+hasGlobalIPv4() {
+  ip -4 addr show scope global 2>/dev/null | grep -q "inet "
+}
+
+writeResolvConf() {
+  local mode="${1:-direct}"
+  chattr -i /etc/resolv.conf 2>/dev/null || true
+  [[ -L /etc/resolv.conf ]] && rm -f /etc/resolv.conf
+
+  if [[ "$mode" == "smartdns" ]]; then
+    if hasGlobalIPv6; then
+      cat > /etc/resolv.conf <<-EOF
+nameserver 127.0.0.1
+nameserver ::1
+nameserver 2606:4700:4700::1111
+EOF
+    else
+      cat > /etc/resolv.conf <<-EOF
+nameserver 127.0.0.1
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+EOF
+    fi
+  else
+    # 未启用 SmartDNS 时的直接回退策略 (严格遵守 glibc 最多 3 条 nameserver 限制)
+    if hasGlobalIPv4 && hasGlobalIPv6; then
+      cat > /etc/resolv.conf <<-EOF
+nameserver 1.1.1.1
+nameserver 2606:4700:4700::1111
+nameserver 8.8.8.8
+EOF
+    elif hasGlobalIPv6; then
+      cat > /etc/resolv.conf <<-EOF
+nameserver 2606:4700:4700::1111
+nameserver 2001:4860:4860::8888
+nameserver 2606:4700:4700::1001
+EOF
+    else
+      cat > /etc/resolv.conf <<-EOF
+nameserver 1.1.1.1
+nameserver 8.8.8.8
+nameserver 1.0.0.1
+EOF
+    fi
+  fi
+  chattr +i /etc/resolv.conf 2>/dev/null || true
+}
+
 # ---------- nexttrace ----------
 nexttrace_install() {
   coloredEcho $BLUE "\n========== 安装 NextTrace ==========\n"
+  local arch; arch=$(detectArchTag)
   if [[ ! -f /usr/local/bin/nexttrace ]]; then
     wget -qO /usr/local/bin/nexttrace \
-      "https://github.com/nxtrace/NTrace-core/releases/latest/download/nexttrace_linux_amd64" 2>/dev/null
+      "https://github.com/nxtrace/NTrace-core/releases/latest/download/nexttrace_linux_${arch}" 2>/dev/null
   fi
-  if [[ -f /usr/local/bin/nexttrace ]]; then
+  if [[ -s /usr/local/bin/nexttrace ]]; then
     chmod +x /usr/local/bin/nexttrace
-    coloredEcho $GREEN " NextTrace 安装完成"
+    coloredEcho $GREEN " NextTrace (${arch}) 安装完成"
   else
+    rm -f /usr/local/bin/nexttrace
     coloredEcho $YELLOW " NextTrace 下载失败(网络?), 跳过"
   fi
 }
 
-# ---------- smartdns (不依赖行号) ----------
+# ---------- smartdns (IPv4 + IPv6 双栈上游与本地双回环监听) ----------
 smartdns_install() {
-  coloredEcho $BLUE "\n========== 安装 SmartDNS ==========\n"
+  coloredEcho $BLUE "\n========== 安装 SmartDNS (IPv4/IPv6 双栈) ==========\n"
+  local deb_arch="x86"
+  [[ "$(detectArchTag)" == "arm64" ]] && deb_arch="aarch64"
+
   wget -qO /tmp/smartdns.deb \
-    "https://github.com/pymumu/smartdns/releases/download/Release46.1/smartdns.1.2025.03.02-1533.x86-debian-all.deb" 2>/dev/null
-  if [[ ! -f /tmp/smartdns.deb ]]; then
-    coloredEcho $YELLOW " SmartDNS 下载失败, 跳过"; return 0
+    "https://github.com/pymumu/smartdns/releases/download/Release46.1/smartdns.1.2025.03.02-1533.${deb_arch}-debian-all.deb" 2>/dev/null
+  if [[ ! -s /tmp/smartdns.deb ]]; then
+    rm -f /tmp/smartdns.deb
+    coloredEcho $YELLOW " SmartDNS 下载失败, 直接写入系统 IPv4/IPv6 公共 DNS"
+    writeResolvConf direct
+    return 0
   fi
   dpkg -i /tmp/smartdns.deb >/dev/null 2>&1; rm -f /tmp/smartdns.deb
 
   local conf=/etc/smartdns/smartdns.conf
-  # DoH 上游(去重追加)
-  grep -q "1.1.1.1/dns-query" "$conf" 2>/dev/null || cat >> "$conf" <<-EOF
+  sed -ri '/^bind(-tcp)? /d' "$conf" 2>/dev/null || true
+  cat >> "$conf" <<-EOF
+bind 127.0.0.1:53
+bind-tcp 127.0.0.1:53
+bind [::1]:53
+bind-tcp [::1]:53
+EOF
 
-# Cloudflare DoH
+  # 写入 IPv4 + IPv6 Bootstrap 与 DoH 上游 (幂等防重)
+  grep -q "2606:4700:4700::1111" "$conf" 2>/dev/null || cat >> "$conf" <<-EOF
+
+# IPv4 + IPv6 Bootstrap & UDP/TCP Upstreams
+server 1.1.1.1 -bootstrap-dns
+server 8.8.8.8
+server 2606:4700:4700::1111 -bootstrap-dns
+server 2001:4860:4860::8888
+# DoH Upstreams (支持双栈连接)
 server-https https://1.1.1.1/dns-query
-# Google DoH
+server-https https://cloudflare-dns.com/dns-query
 server-https https://dns.google/dns-query
 EOF
-  # 绑定本地(不依赖行号: 替换已有 bind 行 / 没有则追加)
-  if grep -qE '^bind ' "$conf"; then
-    sed -ri 's|^bind .*|bind 127.0.0.1:53|' "$conf"
-  else
-    echo "bind 127.0.0.1:53" >> "$conf"
-  fi
-  sed -i '/^bind \[::\]:53/d' "$conf" 2>/dev/null || true
 
-  echo "nameserver 127.0.0.1" > /etc/resolv.conf
-  chattr +i /etc/resolv.conf 2>/dev/null || true
   systemctl enable --now smartdns >/dev/null 2>&1
-  systemctl restart smartdns >/dev/null 2>&1
-  coloredEcho $GREEN " SmartDNS 安装完成"
+  if systemctl restart smartdns >/dev/null 2>&1 && systemctl is-active --quiet smartdns; then
+    writeResolvConf smartdns
+    coloredEcho $GREEN " SmartDNS 双栈配置完成 (127.0.0.1 / ::1 + Cloudflare/Google v4&v6)"
+  else
+    coloredEcho $YELLOW " SmartDNS 启动异常, 自动回退为系统直连双栈 DNS"
+    writeResolvConf direct
+  fi
 }
 
 # ---------- 主流程 ----------
