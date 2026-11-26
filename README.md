@@ -1,134 +1,188 @@
-# sub-manager
+# 星枢 · Sub-Manager
 
-轻量、克制的自建节点集中管理与多客户端订阅分发面板[cite: 1, 3]。专为个人与小圈子朋友分享设计，控制面与数据面彻底解耦——中心面板仅负责配置生成与订阅分发，实际代理流量由客户端直连各节点机[cite: 1, 3]。
+![Version](https://img.shields.io/badge/%E6%98%9F%E6%9E%A2%20%C2%B7%20Sub--Manager-Cinema%20Glass%20v2.4-10b981)
+![Stack](https://img.shields.io/badge/Python%203.12-Flask%20%7C%20SQLite%20WAL%20%7C%20Vue%203-0ea5e9)
+![Tests](https://img.shields.io/badge/Offline%20Tests-29%20Passed-10b981)
 
-## 核心特性
+自建节点集中编排与多客户端纯净订阅分发中心。采用**控制面与数据面彻底解耦**架构：中心面板仅负责节点入库、分流模板渲染与令牌鉴权，代理流量由客户端直连各节点服务器。
 
-- **多客户端专款专用**：独立生成 Clash (Mihomo)、Loon、Quantumult X、Shadowrocket、v2rayN 配置，按客户端协议能力自动过滤不兼容节点[cite: 1, 3]。
-- **纯净分流模板**：内置四端独立分流模板（自动地区分组、域名级广告拦截、国内外精准分流），并在读写两端强制剥离任何 CA 私钥字段[cite: 1, 3]。
-- **独立令牌与细粒度筛选**：按朋友独立签发 Token（可随时禁用吊销），支持限定地区、指定具体节点 (`node_filter`)、名称正则过滤、到期时间与访问 IP 统计[cite: 1, 3]。
-- **幂等原子节点同步**：基于 `source_id` + `source_key` 事务同步，节点重推或更换端口保留原有 ID、自定义备注和启停状态，联动维护 Cloudflare 灰云 A 记录[cite: 1, 3]。
-- **轻量高可靠底座**：Flask + Gunicorn + SQLite (WAL) + 本地化 Vue 3 单页；自带 SQLite Backup API 在线快照、异地挂载备份与离线自校验恢复[cite: 1, 3]。
+---
 
-## 客户端支持矩阵
+## 一、 核心特性速览
 
-订阅地址格式：`[https://sub.example.com/sub/](https://sub.example.com/sub/)<token>?target=<target>`（省略 `target` 时按客户端 `User-Agent` 自动识别）[cite: 3]。
+- **全客户端原生适配**：一套节点库自动按协议兼容性渲染 `Clash / Mihomo`、`sing-box / Hiddify`、`Stash`、`Loon`、`Quantumult X`、`Shadowrocket`、`v2rayN / v2rayNG` 配置。
+- **零门槛朋友交付页**：纯浏览器访问订阅自动展示响应式引导页（`/sub/<token>/guide`），内置微信/QQ内置浏览器防坑提示、URL Scheme 一键唤起导入及小火箭「节点 + 规则」双步引导，且不消耗拉取计数、不污染客户端 IP 统计。
+- **令牌细粒度权限与一键轮换**：支持按具体节点（`node_filter`）、国家地区（`region_filter`）、`Include / Exclude` 正则收窄节点；链接外泄点击「重置」即可秒换随机串并保留原权限备注。
+- **模板沙盒校验与时光机回滚**：保存前自动执行静态语法与策略组悬空校验，自动保留最近 10 个历史版本支持一键预览与回滚；严禁共享模板混入私钥凭据。
+- **节点机全自动生命周期脚本**：涵盖 Debian 13 初始化、**存量机无损启用 IPv6 双栈 DNS**、`sing-box` 四协议锁版部署（`REALITY` + `Hysteria2` + `TUIC v5` + `SS`）及幂等快照推送。
+- **Cinema Glass v2.4 全端体验**：单按钮循环切换 4 套渐变主题（翡翠 / 星海 / 流金 / 霓虹）与亮暗模式、128px 动态 Canvas 棱镜 Favicon、`/api/bootstrap` 单次 Gzip 秒开及移动端 Bottom Sheet 抽屉。
 
-| 客户端 | `target` 参数 | 支持协议 | 导入方式 |
-| :--- | :--- | :--- | :--- |
-| **Clash Verge / Mihomo** | `clash` | REALITY / Hy2 / TUIC / VMess / SS / Trojan | 订阅栏直接导入完整配置 |
-| **sing-box / Hiddify** | `singbox` | REALITY / Hy2 / TUIC / VMess / SS / Trojan | 原生 JSON 配置（SFI/SFA/SFM 一键导入） |
-| **Clash 旧核 / Stash** | `clash-classic` / `stash` | 同上 | 自动展开动态分组为显式列表 |
-| **Loon** | `loon` | REALITY / Hy2 / VMess / SS / Trojan *(过滤 TUIC)* | 配置 → 从 URL 下载完整配置 |
-| **Quantumult X** | `quanx` | REALITY / VMess / SS / Trojan *(过滤 Hy2/TUIC)* | 配置文件 → 下载完整配置 |
-| **Shadowrocket** | `shadowrocket` + `shadowrocket-conf` | 全协议 | ① 首页加节点订阅 ② 配置页下分流规则 |
-| **v2rayN / 通用** | `v2ray` | REALITY / VMess / SS / Trojan *(过滤 Hy2/TUIC)* | 标准 Base64 URI 节点列表 |
+---
 
-**过滤优先级（`AND` 层层收窄）**：`节点启用且来源有效` → `指定节点 (node_filter)` → `限定地区 (region_filter)` → `Include 正则` → `Exclude 正则` → `客户端协议过滤`[cite: 1, 3]。Token 到期返回过期提示占位节点（HTTP 200），禁用或不存在统一返回 HTTP 404[cite: 1, 3]。
+## 二、 节点机脚本实操速查（复制即用）
 
-## 项目结构
+节点端脚本共 6 个核心文件：`menu.sh`、`init.sh`、`reality.sh`、`push_to_sub.sh`、`xray_to_sub.sh`、`common_lib.sh`（首次开荒也可直接用 `bootstrap.sh` 拉取）。
 
-```text
-sub-manager/
-├── backend/
-│   ├── app.py                 # Flask 入口与全局路由
-│   ├── auth.py                # Session / PUSH / REPORT 三层鉴权与登录限速
-│   ├── models.py              # SQLite WAL 模型与自动迁移
-│   ├── node_sync.py           # 节点原子同步与历史节点认领
-│   ├── db_tools.py            # SQLite 一致性快照与只读结构校验
-│   ├── template_safety.py     # 模板敏感字段（CA 私钥/密码）拦截
-│   ├── cloudflare.py          # Cloudflare A 记录维护（强制灰云直连）
-│   ├── api/                   # REST 接口 (nodes / tokens / sub / templates / backup / report)
-│   ├── generators/            # 各客户端配置生成器与分享链接解析器
-│   └── templates_default/     # 纯净版默认模板 (clash / loon / quanx / shadowrocket)
-├── frontend/                  # Vue 3 单页管理后台（无外部 CDN 依赖）
-├── menu.sh                    # 节点机交互式总控菜单
-├── init.sh                    # 节点机系统初始化（SSH 加固 / Fail2ban / SmartDNS）
-├── reality.sh                 # sing-box 四协议部署、DNS-01 证书与追加模式
-├── push_to_sub.sh             # sing-box 节点原子推送脚本
-├── xray_to_sub.sh             # 存量 Xray（REALITY + Nginx 前置）提取推送脚本
-├── common_lib.sh              # 节点机公共函数库
-├── relay-tool/                # 独立工具：Xray 声明式出站中转配置生成器
-├── backup_db.sh               # 定时一致性快照（本地 + 异地挂载校验）
-├── restore.sh                 # 离线安全校验与自动回退恢复脚本
-└── tests/test_reliability.py  # 离线全链路回归测试套件
-```
+### 1. 已装代理的存量服务器：无损新增 / 修复 IPv6 双栈 DNS（不断流、不重启）
 
-## 部署中心面板
-
-复制环境变量模板并填写核心配置[cite: 3]：
+适用于已上线运行 `sing-box` 或 `Xray` 的存量服务器。脚本会自动解锁 `chattr +i`、识别是否运行 `SmartDNS`（自动增量补齐 `[::1]:53` 与 Cloudflare/Google IPv6 上游，异常自动回滚备份；未装 `SmartDNS` 则按网卡双栈状态写入不超过 3 条的合规 `/etc/resolv.conf`），只读检查代理内核 DNS 策略并实测 `AAAA` 解析：
 
 ```bash
-cp .env.example .env
-vim .env
+# 方式 A：命令行一键直达（零交互、不改 SSH、不碰防火墙、不重启进程）
+bash init.sh --ipv6-dns
+
+# 方式 B：通过交互管理菜单选择「无损启用/修复 IPv6 双栈 DNS (存量机热更)」
+bash menu.sh
 ```
 
-`.env` 核心参数说明[cite: 3]：
-
-```ini
-ADMIN_PASSWORD=设置初始强密码
-PUSH_TOKEN=生成随机长串供节点机推送鉴权
-REPORT_TOKEN=生成随机长串供外部状态巡检鉴权
-COOKIE_SECURE=1        # HTTPS 环境设为 1
-TRUST_PROXY=2          # Cloudflare + 本机 Nginx 双层反代设为 2
-CF_API_TOKEN=cfut_xxx  # 可选：启用节点域名自动解析时填入 CF User Token
-```
-
-构建并启动容器（默认仅监听宿主机 `127.0.0.1:8090`，由 Nginx 或 Cloudflare Tunnel 反代对外提供 HTTPS）[cite: 1, 3]：
+执行完毕后的手动抽检命令与代理内核双栈提示：
 
 ```bash
-docker compose up -d --build
-curl -s [http://127.0.0.1:8090/api/health](http://127.0.0.1:8090/api/health)
+# 1. 验证本机 AAAA 解析与公网 IPv6 出站连通性
+dig +short AAAA www.cloudflare.com
+curl -6 -I -sS --max-time 5 https://www.cloudflare.com | head -n 1
+
+# 2. 若需让代理内核对特定流媒体优先或允许走 IPv6 出站：
+# - sing-box (/etc/sing-box/config.json): 检查 dns.strategy，勿全局锁死 "ipv4_only"，可用 "prefer_ipv4"
+# - Xray (/usr/local/etc/xray/config.json): routing.domainStrategy 保持 "AsIs" 或 "IPIfNonMatch"
 ```
 
-## 接入节点服务器
+---
 
-将 `menu.sh`、`init.sh`、`reality.sh`、`push_to_sub.sh`、`xray_to_sub.sh`、`common_lib.sh` 上传至节点机同目录，可直接运行 `sudo bash menu.sh` 进入交互菜单[cite: 1, 3]，或按场景命令行执行[cite: 3]：
+### 2. 新购 VPS 开荒：系统初始化与四协议部署
 
-**1. 全新服务器部署 `sing-box` 四协议节点**（自动申请 Let's Encrypt 证书并推送面板）[cite: 1, 3]：
+#### (1) 交互菜单一键编排（推荐）
+将节点脚本放到节点机同一目录（如 `/root/sub-scripts`），运行菜单按提示完成初始化、装代理与推送到面板：
 
 ```bash
-SUB_API="[https://sub.example.com](https://sub.example.com)" \
-PUSH_TOKEN="面板部署Token" \
-CF_API_TOKEN="CF_User_Token" \
-NODE_REGION="jp" \
-NODE_NAME="tokyo-node-1" \
-NODE_DOMAIN="jp1.example.com" \
+chmod +x *.sh
+bash menu.sh
+```
+
+#### (2) 命令行分步执行（适合自动化或精细控制）
+
+```bash
+# 第一步：Debian 13 系统初始化（安全校验拉取 GitHub 公钥成功才禁密码登录；自动安装 Fail2Ban + nftables + 双栈 SmartDNS）
+# 默认 SSH 端口为 38658，可通过 SSH_PORT 覆盖；传 NO_REBOOT=1 可暂缓重启
+SSH_PORT=38658 bash init.sh <github_username> <new_sudo_user>
+
+# 第二步：部署 sing-box 四协议节点（REALITY + Hysteria2 + TUIC v5 + SS + ACME 自动证书）
+# 默认锁定稳定版 v1.13.13（防上游配置破坏性变更）；如需指定或追新可传 SINGBOX_VERSION
 bash reality.sh
+# SINGBOX_VERSION=latest bash reality.sh
 ```
 
-**2. 存量 `sing-box` 机器追加单条 REALITY 入站**（独立来源 `merge` 模式，不影响原有四协议）[cite: 1, 3]：
+> **安全组放行提醒**：新机改完 SSH 端口或跑完 `reality.sh` 后，务必确认云厂商后台安全组已放行对应 `SSH_PORT`（TCP）、`REALITY_PORT`（TCP）、`HY2_PORT`（UDP）与 `TUIC_PORT`（UDP）。
+
+---
+
+### 3. 存量节点机：更新脚本与推送认领 `source_id`
+
+节点的面板地址与凭据保存在节点机脚本同目录的 `.node-env` 中（升级脚本时**保留原 `.node-env`** 即可）：
 
 ```bash
-REALITY_ADD=1 bash reality.sh
+# .node-env 关键变量示例（首次跑脚本交互填入后自动保存，权限 600）
+SUB_URL="https://sub.example.com"
+PUSH_TOKEN="<在面板顶部「部署密钥」弹窗复制>"
+NODE_NAME="dmit-tokyo-3"
+NODE_REGION="jp"
 ```
 
-**3. 存量 `Xray` 机器无损提取推送**（自动识别直连 REALITY 与 Nginx Stream 前置节点）[cite: 1, 3]：
+按节点机运行的代理内核执行对应推送脚本：
 
 ```bash
-SUB_API="[https://sub.example.com](https://sub.example.com)" \
-PUSH_TOKEN="面板部署Token" \
-NODE_REGION="hk" \
-NODE_NAME="hk-xray-1" \
+# A. 运行 sing-box 的节点机（快照同步 4 协议节点入库）
+bash push_to_sub.sh
+
+# B. 运行 Xray 的存量节点机（自动扫描本机全部 REALITY / VMess / VLESS / Trojan 入站并推送）
 bash xray_to_sub.sh
 ```
 
-## 备份、恢复与测试
+> **⚠️ 存量多端口 Xray 机器首次升级避坑**：若同一台机器相同 IP 上有多个同协议不同端口节点（如 3 个不同端口的 `reality`），首次替换新版 6 件套脚本时，**请务必在端口未改动的状态下先执行一次 `bash xray_to_sub.sh`**，让面板按 `(server, port, type)` 唯一无损认领并绑上 `source_id`；绑定完成后，后续再改端口就能自动按 `source_id + source_key` 追踪更新，不会触发 `409 SyncConflict`。
 
-**每日定时快照 (`crontab`)** — 采用 SQLite 在线备份 API，本地与异地挂载目录各保留 14 份（退出码 `0` 全成功，`2` 仅本地成功）[cite: 1, 3]：
+---
 
-```cron
-0 3 * * * /bin/bash /opt/sub-manager/backup_db.sh >> /var/log/sub-manager-backup.log 2>&1
+## 三、 多客户端订阅路由与参数速查
+
+假设订阅根地址为 `https://sub.example.com/sub/<TOKEN>`：
+
+| 用途 / 客户端 | 推荐干净路由（无问号） | 等价查询参数路由 | 协议与行为说明 |
+| :--- | :--- | :--- | :--- |
+| **朋友自适应交付页** | `/sub/<TOKEN>/guide` | `/sub/<TOKEN>`（纯浏览器打开） | 自动识别 iOS / Android / PC 展示一键导入按钮，不计入拉取次数 |
+| **Clash Verge / Mihomo** | `/sub/<TOKEN>/clash.yaml` | `?target=clash` | 完整分流配置（全协议 + 10 国分组 + 手动选节点组） |
+| **sing-box / Hiddify** | `/sub/<TOKEN>/singbox.json` | `?target=singbox` | `sing-box 1.11+` 原生 JSON 配置（`.srs` 规则集） |
+| **Stash / Clash 旧核** | `/sub/<TOKEN>/stash.yaml` | `?target=stash` / `clash-classic` | 自动将动态正则组展开为静态节点名列表 |
+| **Loon** | `/sub/<TOKEN>/loon.lcf` | `?target=loon` | 完整配置（需在 Loon「配置 → 从 URL 下载配置」导入） |
+| **Quantumult X** | `/sub/<TOKEN>/quanx.conf` | `?target=quanx` | 完整配置（自动过滤不支持的 Hy2 / TUIC） |
+| **Shadowrocket 规则** | `/sub/<TOKEN>/shadowrocket.conf` | `?target=shadowrocket-conf` | 小火箭分流规则配置（配合节点列表两步导入） |
+| **Shadowrocket 节点** | `/sub/<TOKEN>/nodes.txt` | `?target=shadowrocket` | 小火箭全协议节点订阅 |
+| **v2rayN / v2rayNG** | — | `?target=v2ray` | 标准 Base64 通用节点订阅（自动过滤 Hy2 / TUIC） |
+
+**URL 临时筛选参数（可叠加在任意订阅链接后）**：
+- `&include=日本|香港`：仅保留名称匹配正则的节点
+- `&exclude=备用|SS`：剔除名称匹配正则的节点
+- `&raw=1`：强制在浏览器中直接查看原始纯文本配置（跳过引导页）
+
+---
+
+## 四、 中心面板部署、日常运维与灾备恢复
+
+### 1. 环境变量配置（`/opt/sub-manager/.env`）
+
+```ini
+ADMIN_PASSWORD=<强管理员密码>
+SECRET_KEY=<随机64位Hex密钥>
+PUSH_TOKEN=<节点机推送专用Token>
+REPORT_TOKEN=<只读巡检摘要接口Token>
+COOKIE_SECURE=1
+TRUST_PROXY=2
+GDRIVE_DIR=/opt/siftminsk_gdrive/sub-manager-backups
+CF_API_TOKEN=<Cloudflare_DNS_API_Token_可选>
 ```
 
-**离线安全恢复** — 自动校验候选库结构、停止容器、备份当前库并验证健康检查，异常自动回滚[cite: 1, 3]：
+### 2. 标准热更新与全套离线回归测试
+
+测试通过只读挂载在临时容器内运行，完全隔离宿主机 `data/sub.db` 生产数据库：
 
 ```bash
-RESTORE_DB=/opt/sub-manager/backups/sub-manager-YYYYMMDD-HHMMSS.db.gz bash restore.sh
+cd /opt/sub-manager
+
+# 1. 校验全部 Shell 脚本语法
+for sh in init.sh menu.sh reality.sh common_lib.sh push_to_sub.sh xray_to_sub.sh backup_db.sh restore.sh bootstrap.sh; do
+  bash -n "$sh"
+done
+
+# 2. 运行全量 29 项离线回归单元测试
+docker run --rm -v /opt/sub-manager:/src:ro sub-manager-sub-manager:latest \
+  python /src/tests/test_reliability.py
+
+# 3. 无感热重建上线并核验健康检查
+docker compose up -d --build
+curl -s http://127.0.0.1:8090/api/health
 ```
 
-**运行离线回归测试** — 全程在临时目录隔离执行，不触碰生产数据与容器[cite: 3]：
+### 3. 数据库一致性快照备份与离线恢复
+
+> **红线**：生产库启用了 SQLite WAL 模式，**严禁直接 `cp data/sub.db`**，必须使用内置的 Online Backup API 脚本。
 
 ```bash
-python3 tests/test_reliability.py
+# 手动触发一次在线快照备份（本地 backups/ 与云盘挂载目录各保留最新 14 份 .db.gz）
+# 退出码: 0 = 本地+异地云盘双成功；2 = 本地成功但云盘未挂载跳过
+/bin/bash /opt/sub-manager/backup_db.sh
+
+# 宿主机 Crontab 每日凌晨 03:00 自动备份参考
+# 0 3 * * * /bin/bash /opt/sub-manager/backup_db.sh >> /var/log/sub-manager-backup.log 2>&1
+
+# 灾难离线恢复（自动停容器 → 备份当前现场 → 校验完整性并原子替换 → 重启并探活，失败自动回滚）
+RESTORE_DB=/opt/sub-manager/backups/sub-manager-YYYYMMDD-HHMMSS.db.gz bash /opt/sub-manager/restore.sh
+```
+
+### 4. 外部监控与早报摘要接口
+
+```bash
+# 容器存活与数据库可读性探针
+curl -s http://127.0.0.1:8090/api/health
+
+# 只读运维摘要（可供外部 TG 早报读取即将到期令牌、IP 超限与节点统计）
+curl -s -H "X-Report-Token: <REPORT_TOKEN>" http://127.0.0.1:8090/api/report
 ```
