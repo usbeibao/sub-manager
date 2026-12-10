@@ -1,112 +1,293 @@
-# 星枢 · Sub-Manager (v3.4)
+# 星枢 · Sub-Manager
 
-轻量级多租户代理节点集中编排、多客户端纯净订阅分发与节点端动态流控系统。采用 **控制面（Flask + SQLite WAL + Vue 3）** 与 **数据面（零依赖 `sub_agent.py` + Xray / sing-box）** 解耦架构，在单套服务内实现 **个人自用 (`personal`)** 与 **企业办公 (`corp`)** 双空间物理硬隔离。
+![Version](https://img.shields.io/badge/%E6%98%9F%E6%9E%A2%20%C2%B7%20Sub--Manager-Cinema%20Glass%20v3.4-10b981)
+![Stack](https://img.shields.io/badge/Python%203.12-Flask%20%7C%20SQLite%20WAL%20%7C%20Vue%203-0ea5e9)
+![Tests](https://img.shields.io/badge/Offline%20Tests-36%20Passed-10b981)
 
-## 目录
-
-- [一、架构与核心特性](#一架构与核心特性)
-- [二、仓库目录结构](#二仓库目录结构)
-- [三、中心面板部署](#三中心面板部署)
-- [四、订阅路由速查](#四订阅路由速查)
-- [五、企业空间后台操作指南](#五企业空间后台操作指南)
-- [六、节点服务器接入指南](#六节点服务器接入指南)
-- [七、监控接口、备份与恢复](#七监控接口备份与恢复)
+自建节点集中编排与多客户端纯净订阅分发中心。采用**控制面与数据面彻底解耦**架构：中心面板仅负责节点入库、分流模板渲染与令牌鉴权，代理流量由客户端直连各节点服务器。
 
 ---
 
-## 一、架构与核心特性
+## 一、 核心特性速览
 
-```text
-+-----------------------------------------------------------------------+
-|                    Sub-Manager 控制面 (Flask + SQLite)                 |
-|   [个人空间 personal] <--- 物理硬隔离 ---> [企业空间 corp + 策略中心]   |
-+------------------+-----------------------------------+----------------+
-                   | /sub/<TOKEN>/*                    | /api/agent/*
-                   v                                   v
-     +---------------------------+       +------------------------------+
-     | 四端自适应引导页 & 订阅分发 |       | 节点端守护 sub_agent.py v3.4  |
-     | - Clash Verge / Mihomo    |       | - Xray gRPC 内存零闪断热更新   |
-     | - Shadowrocket (iOS/Mac)  |       | - statsUserOnline 真实源 IP  |
-     | - sing-box / Stash / Loon |       | - 本地令牌桶单人 2Mbps 软限速 |
-     | - 圈X / v2rayN / Seafile  |       | - /proc/net/dev 机房月流量    |
-     +---------------------------+       +------------------------------+
+- **全客户端原生适配**：一套节点库自动按协议兼容性渲染 `Clash / Mihomo`、`sing-box / Hiddify`、`Stash`、`Loon`、`Quantumult X`、`Shadowrocket`、`v2rayN / v2rayNG` 配置。
+- **零门槛朋友交付页**：纯浏览器访问订阅自动展示响应式引导页（`/sub/<token>/guide`），内置微信/QQ内置浏览器防坑提示、URL Scheme 一键唤起导入及小火箭「节点 + 规则」双步引导，且不消耗拉取计数、不污染客户端 IP 统计。
+- **令牌细粒度权限与一键轮换**：支持按具体节点（`node_filter`）、国家地区（`region_filter`）、`Include / Exclude` 正则收窄节点；链接外泄点击「重置」即可秒换随机串并保留原权限备注。
+- **模板沙盒校验与时光机回滚**：保存前自动执行静态语法与策略组悬空校验，自动保留最近 10 个历史版本支持一键预览与回滚；严禁共享模板混入私钥凭据。
+- **节点机全自动生命周期脚本**：涵盖 Debian 13 初始化、**存量机无损启用 IPv6 双栈 DNS**、`sing-box` 四协议锁版部署（`REALITY` + `Hysteria2` + `TUIC v5` + `SS`）及幂等快照推送。
+- **Cinema Glass v3.4 全端体验**：单按钮循环切换 4 套渐变主题（翡翠 / 星海 / 流金 / 霓虹）与亮暗模式、128px 动态 Canvas 棱镜 Favicon、`/api/bootstrap` 单次 Gzip 秒开及移动端 Bottom Sheet 抽屉。
+
+- **个人 / 企业双空间物理硬隔离**：顶栏一键切换 `个人 / 企业` 视图，底层强制校验 `pool` 边界；支持绑定企业专属订阅域名、Excel 花名册批量建号导出 CSV 及 Seafile 客户端免翻墙下载引导页。
+- **一人一码、零闪断热更与双层账单**：节点端零依赖 `sub_agent.py` 通过 Xray gRPC 内存热增删用户与路由（全程零重启不闪断在线同事），内置单日超额 `2Mbps` 异步令牌桶软限速（`00:00` 自动恢复）、实时在线真实源 IP 追踪（含办公网 NAT 白名单豁免）及 `/proc/net/dev` 机房月流量账单。
+- **小红书多国防穿帮与新协议栈**：企业模板置顶独立 `小红书运营` 锁区策略组（物理剔除直连与香港）；全链路支持 `VLESS + Reality/TLS + XHTTP`（按客户端兼容性自动显隐）、VLESS `xudp`、Hysteria2 UDP 端口跳跃及中心化 L7 域名/IP 黑白名单。
+
+---
+
+## 二、 节点机脚本实操速查（复制即用）
+
+节点端脚本共 6 个核心文件：`menu.sh`、`init.sh`、`reality.sh`、`push_to_sub.sh`、`xray_to_sub.sh`、`common_lib.sh`（首次开荒也可直接用 `bootstrap.sh` 拉取）。
+
+### 1. 已装代理的存量服务器：无损新增 / 修复 IPv6 双栈 DNS（不断流、不重启）
+
+适用于已上线运行 `sing-box` 或 `Xray` 的存量服务器。脚本会自动解锁 `chattr +i`、识别是否运行 `SmartDNS`（自动增量补齐 `[::1]:53` 与 Cloudflare/Google IPv6 上游，异常自动回滚备份；未装 `SmartDNS` 则按网卡双栈状态写入不超过 3 条的合规 `/etc/resolv.conf`），只读检查代理内核 DNS 策略并实测 `AAAA` 解析：
+
+```bash
+# 方式 A：命令行一键直达（零交互、不改 SSH、不碰防火墙、不重启进程）
+bash init.sh --ipv6-dns
+
+# 方式 B：通过交互管理菜单选择「无损启用/修复 IPv6 双栈 DNS (存量机热更)」
+bash menu.sh
 ```
 
-- **双空间物理隔离**：顶栏一键切换 `个人 / 企业` 视图，底层查询强制校验 `pool` 边界，个人节点绝不下发给企业令牌；支持配置企业专属订阅子域名隐藏管理后台。
-- **全客户端与新协议自适应**：支持 `VLESS + Reality + XHTTP`、`VLESS + XHTTP + TLS (CDN 保底)`、VLESS `xudp` 多路复用与 Hysteria2 UDP 端口跳跃（`mport`）；自动向不支持 XHTTP 的客户端隐藏对应节点，避免客户端导入报错。
-- **小红书多国防穿帮分流**：企业模板默认主走美国、次选港澳；置顶独立 `小红书运营` 策略组（默认锁美区，支持英/新/意等合规白名单动态点亮与空组自动裁剪，物理剔除 `DIRECT` 与香港，无合规节点时锁死 `REJECT`）。
-- **一人一码与零闪断热更新**：每位员工自动分配独立 `client_uuid`；`sub_agent.py` 通过 Xray gRPC（`HandlerService` + `RoutingService`）在内存中热增删用户、切换限速出站与路由规则，员工入离职或配额变更全程零重启、不闪断在线同事。
-- **双层流量账单与单人软限速**：
-  - **员工日配额**：超出单日高速配额（默认 `5 GB`）后自动切入节点本地异步令牌桶限速（默认 `2 Mbps`，不连坐同办公室共享公网 IP 同事，按 `UTC+08:00` 每日 `00:00` 自动恢复），内置近 30 天流量排行榜。
-  - **机房月流量**：每 60 秒读取 `/proc/net/dev` 公网网卡增量，支持自定义每月 1~31 号账单日、三种计费方向与中途额度校准。
-- **真实源 IP 追踪与 L7 黑白名单**：采样 Xray 内存连接表追踪实时在线状态与真实客户端源 IP（私发本地配置文件亦可识别，支持办公室公网 NAT 白名单豁免）；中心化下发 BT/测速/游戏/系统更新/SMTP/目标 IP 封禁，以及**防误开全局模式大陆回国流量拦截（自动置顶豁免小红书全系域名）**。
+执行完毕后的手动抽检命令与代理内核双栈提示：
 
----
+```bash
+# 1. 验证本机 AAAA 解析与公网 IPv6 出站连通性
+dig +short AAAA www.cloudflare.com
+curl -6 -I -sS --max-time 5 https://www.cloudflare.com | head -n 1
 
-## 二、仓库目录结构
-
-```text
-/opt/sub-manager
-├── backend/               # Flask 控制面后端、多端订阅生成器与默认分流模板
-├── frontend/              # Vue 3 单页管理控制台源码 (Cinema Glass UI)
-├── tests/                 # 36 项全链路离线回归测试套件 (test_reliability.py)
-├── sub_agent.py           # 节点端零依赖守护进程 (一人一码/热更新/限速/网卡计流)
-├── menu.sh                # 新服务器 sing-box 四协议交互式部署菜单
-├── reality.sh             # sing-box 核心安装、证书签发与 --hy2-hop 端口跳跃脚本
-├── push_to_sub.sh         # sing-box 节点原子同步至面板脚本
-├── xray_to_sub.sh         # 存量静态 Xray 节点单次提取同步脚本
-├── backup_db.sh           # SQLite 在线一致性热备份脚本
-└── restore.sh             # 备份文件预检与带回滚保护的停服恢复脚本
+# 2. 若需让代理内核对特定流媒体优先或允许走 IPv6 出站：
+# - sing-box (/etc/sing-box/config.json): 检查 dns.strategy，勿全局锁死 "ipv4_only"，可用 "prefer_ipv4"
+# - Xray (/usr/local/etc/xray/config.json): routing.domainStrategy 保持 "AsIs" 或 "IPIfNonMatch"
 ```
 
 ---
 
-## 三、中心面板部署
+### 2. 新购 VPS 开荒：系统初始化与四协议部署
 
-### 1. 环境变量 (`.env`)
+#### (1) 交互菜单一键编排（推荐）
+将节点脚本放到节点机同一目录（如 `/root/sub-scripts`），运行菜单按提示完成初始化、装代理与推送到面板：
+
+```bash
+chmod +x *.sh
+bash menu.sh
+```
+
+#### (2) 命令行分步执行（适合自动化或精细控制）
+
+```bash
+# 第一步：Debian 13 系统初始化（安全校验拉取 GitHub 公钥成功才禁密码登录；自动安装 Fail2Ban + nftables + 双栈 SmartDNS）
+# 默认 SSH 端口为 38658，可通过 SSH_PORT 覆盖；传 NO_REBOOT=1 可暂缓重启
+SSH_PORT=38658 bash init.sh <github_username> <new_sudo_user>
+
+# 第二步：部署 sing-box 四协议节点（REALITY + Hysteria2 + TUIC v5 + SS + ACME 自动证书）
+# 默认锁定稳定版 v1.13.13（防上游配置破坏性变更）；如需指定或追新可传 SINGBOX_VERSION
+bash reality.sh
+# SINGBOX_VERSION=latest bash reality.sh
+```
+
+> **安全组放行提醒**：新机改完 SSH 端口或跑完 `reality.sh` 后，务必确认云厂商后台安全组已放行对应 `SSH_PORT`（TCP）、`REALITY_PORT`（TCP）、`HY2_PORT`（UDP）与 `TUIC_PORT`（UDP）。
+
+---
+
+### 3. 存量节点机：更新脚本与推送认领 `source_id`
+
+节点的面板地址与凭据保存在节点机脚本同目录的 `.node-env` 中（升级脚本时**保留原 `.node-env`** 即可）：
+
+```bash
+# .node-env 关键变量示例（首次跑脚本交互填入后自动保存，权限 600）
+SUB_URL="https://sub.example.com"
+PUSH_TOKEN="<在面板顶部「部署密钥」弹窗复制>"
+NODE_NAME="dmit-tokyo-3"
+NODE_REGION="jp"
+```
+
+按节点机运行的代理内核执行对应推送脚本：
+
+```bash
+# A. 运行 sing-box 的节点机（快照同步 4 协议节点入库）
+bash push_to_sub.sh
+
+# B. 运行 Xray 的存量节点机（自动扫描本机全部 REALITY / VMess / VLESS / Trojan 入站并推送）
+bash xray_to_sub.sh
+```
+
+> **⚠️ 存量多端口 Xray 机器首次升级避坑**：若同一台机器相同 IP 上有多个同协议不同端口节点（如 3 个不同端口的 `reality`），首次替换新版 6 件套脚本时，**请务必在端口未改动的状态下先执行一次 `bash xray_to_sub.sh`**，让面板按 `(server, port, type)` 唯一无损认领并绑上 `source_id`；绑定完成后，后续再改端口就能自动按 `source_id + source_key` 追踪更新，不会触发 `409 SyncConflict`。
+
+---
+
+## 三、 多客户端订阅路由与参数速查
+
+假设订阅根地址为 `https://sub.example.com/sub/<TOKEN>`：
+
+| 用途 / 客户端 | 推荐干净路由（无问号） | 等价查询参数路由 | 协议与行为说明 |
+| :--- | :--- | :--- | :--- |
+| **朋友自适应交付页** | `/sub/<TOKEN>/guide` | `/sub/<TOKEN>`（纯浏览器打开） | 自动识别 iOS / Android / PC 展示一键导入按钮，不计入拉取次数 |
+| **Clash Verge / Mihomo** | `/sub/<TOKEN>/clash.yaml` | `?target=clash` | 完整分流配置（全协议 + 10 国分组 + 手动选节点组） |
+| **sing-box / Hiddify** | `/sub/<TOKEN>/singbox.json` | `?target=singbox` | `sing-box 1.11+` 原生 JSON 配置（`.srs` 规则集） |
+| **Stash / Clash 旧核** | `/sub/<TOKEN>/stash.yaml` | `?target=stash` / `clash-classic` | 自动将动态正则组展开为静态节点名列表 |
+| **Loon** | `/sub/<TOKEN>/loon.lcf` | `?target=loon` | 完整配置（需在 Loon「配置 → 从 URL 下载配置」导入） |
+| **Quantumult X** | `/sub/<TOKEN>/quanx.conf` | `?target=quanx` | 完整配置（自动过滤不支持的 Hy2 / TUIC） |
+| **Shadowrocket 规则** | `/sub/<TOKEN>/shadowrocket.conf` | `?target=shadowrocket-conf` | 小火箭分流规则配置（配合节点列表两步导入） |
+| **Shadowrocket 节点** | `/sub/<TOKEN>/nodes.txt` | `?target=shadowrocket` | 小火箭全协议节点订阅 |
+| **v2rayN / v2rayNG** | — | `?target=v2ray` | 标准 Base64 通用节点订阅（自动过滤 Hy2 / TUIC） |
+
+**URL 临时筛选参数（可叠加在任意订阅链接后）**：
+- `&include=日本|香港`：仅保留名称匹配正则的节点
+- `&exclude=备用|SS`：剔除名称匹配正则的节点
+- `&raw=1`：强制在浏览器中直接查看原始纯文本配置（跳过引导页）
+
+---
+
+## 四、 中心面板部署、日常运维与灾备恢复
+
+### 1. 环境变量配置（`/opt/sub-manager/.env`）
 
 ```ini
-# 首次启动初始化管理员密码（面板内修改密码后以数据库为准）
-ADMIN_PASSWORD=your-strong-admin-password
-
-# 节点推送脚本与 sub_agent.py 通信鉴权密钥
-PUSH_TOKEN=your-random-push-token
-
-# 外部监控日报接口 (/api/report) 只读密钥
-REPORT_TOKEN=your-random-report-token
-
-# 启用 HTTPS 反代后设为 1；Cloudflare + Nginx 双层反代设为 2 以获取真实客户端 IP
+ADMIN_PASSWORD=<强管理员密码>
+SECRET_KEY=<随机64位Hex密钥>
+PUSH_TOKEN=<节点机推送专用Token>
+REPORT_TOKEN=<只读巡检摘要接口Token>
 COOKIE_SECURE=1
 TRUST_PROXY=2
-
-# 可选：节点使用域名接入时自动维护 Cloudflare DNS A 记录（灰云 DNS Only）
-CF_API_TOKEN=
-CF_ZONE_ID=
+GDRIVE_DIR=/opt/siftminsk_gdrive/sub-manager-backups
+CF_API_TOKEN=<Cloudflare_DNS_API_Token_可选>
 ```
 
-### 2. 构建、单测与启动
+### 2. 标准热更新与全套离线回归测试
+
+测试通过只读挂载在临时容器内运行，完全隔离宿主机 `data/sub.db` 生产数据库：
 
 ```bash
 cd /opt/sub-manager
 
-# 1. 构建镜像并运行 36 项离线回归测试（临时容器隔离运行，不触碰现网 data/ 数据库）
-docker compose build
+# 1. 校验全部 Shell 脚本语法
+for sh in init.sh menu.sh reality.sh common_lib.sh push_to_sub.sh xray_to_sub.sh backup_db.sh restore.sh bootstrap.sh; do
+  bash -n "$sh"
+done
+
+# 2. 运行全量 36 项离线回归单元测试
 docker run --rm -v /opt/sub-manager:/src:ro sub-manager-sub-manager:latest \
   python /src/tests/test_reliability.py
 
-# 2. 启动或热更新上线并检查健康状态
-docker compose up -d
+# 3. 无感热重建上线并核验健康检查
+docker compose up -d --build
 curl -s http://127.0.0.1:8090/api/health
 ```
 
-### 3. 企业专属订阅域名 Nginx 隔离反代（推荐）
+### 3. 数据库一致性快照备份与离线恢复
 
-为避免向全员暴露管理后台，建议单独解析一个企业订阅子域名（填入面板 `企业策略 -> 企业专属订阅域名`），在 Nginx 仅放行 `/sub/` 与 `/vendor/`：
+> **红线**：生产库启用了 SQLite WAL 模式，**严禁直接 `cp data/sub.db`**，必须使用内置的 Online Backup API 脚本。
+
+```bash
+# 手动触发一次在线快照备份（本地 backups/ 与云盘挂载目录各保留最新 14 份 .db.gz）
+# 退出码: 0 = 本地+异地云盘双成功；2 = 本地成功但云盘未挂载跳过
+/bin/bash /opt/sub-manager/backup_db.sh
+
+# 宿主机 Crontab 每日凌晨 03:00 自动备份参考
+# 0 3 * * * /bin/bash /opt/sub-manager/backup_db.sh >> /var/log/sub-manager-backup.log 2>&1
+
+# 灾难离线恢复（自动停容器 → 备份当前现场 → 校验完整性并原子替换 → 重启并探活，失败自动回滚）
+RESTORE_DB=/opt/sub-manager/backups/sub-manager-YYYYMMDD-HHMMSS.db.gz bash /opt/sub-manager/restore.sh
+```
+
+### 4. 外部监控与早报摘要接口
+
+```bash
+# 容器存活与数据库可读性探针
+curl -s http://127.0.0.1:8090/api/health
+
+# 只读运维摘要（可供外部 TG 早报读取即将到期令牌、IP 超限与节点统计）
+curl -s -H "X-Report-Token: <REPORT_TOKEN>" http://127.0.0.1:8090/api/report
+```
+---
+
+## 五、 企业 Xray 节点动态接管速查（`sub_agent.py` v3.4）
+
+`sub_agent.py` 为纯 Python 3.11+ 标准库单文件守护进程（零第三方依赖），支持存量 `xray` / `xray-new` 实例无损接管、gRPC 内存级零断流热更新、单人令牌桶限速、物理网卡机房计流及一键卸载还原。
+
+### 1. 首次接管与预检流程
+
+```bash
+# 1. 从中心机分发脚本至目标节点机
+scp /opt/sub-manager/sub_agent.py root@<节点IP>:/usr/local/bin/sub_agent.py
+chmod 755 /usr/local/bin/sub_agent.py
+
+# 2. 生成配置模板并填入 SUB_API 与 PUSH_TOKEN（权限自动锁为 600）
+python3 /usr/local/bin/sub_agent.py init
+nano /etc/sub-agent/agent.env
+
+# 3. 原子更新 Loyalsoldier 增强版 geosite.dat / geoip.dat 规则库
+python3 /usr/local/bin/sub_agent.py update-geo
+
+# 4. 只读预检候选配置（不改现网文件） -> 自检并注册 systemd 守护服务
+python3 /usr/local/bin/sub_agent.py check
+python3 /usr/local/bin/sub_agent.py install
+```
+
+### 2. `/etc/sub-agent/agent.env` 核心参数示例
+
+```bash
+SUB_API="https://sub-manager.example.com"
+PUSH_TOKEN="<在面板顶部「部署密钥」弹窗复制>"
+
+NODE_NAME="tff-sjc-1"                 # 节点前缀（同时作为机房月流量统计的主机标识）
+NODE_REGION="us"                      # 地区简码: us / hk / au / uk / nz / it / jp / sg 等
+SOURCE_ID="tff-sjc-1:xray-new"        # 节点快照同步唯一来源标识
+NODE_POOL="corp"                      # 归属空间: corp (企业池) 或 personal (个人池)
+
+XRAY_SERVICE="xray-new"
+XRAY_BIN="/usr/local/bin/xray-new"
+XRAY_CONFIG="/usr/local/etc/xray-new/config.json"
+
+# 1=保留原配置静态共享 UUID（灰度期存量连接零中断）；全员切换新订阅后改 0 彻底废除旧密钥
+KEEP_STATIC_CLIENTS="1"
+
+# 留空自动探测默认路由公网网卡（如 ens18）；单机多实例时仅主实例设 REPORT_NIC="1"
+NIC_INTERFACE=""
+REPORT_NIC="1"
+```
+
+### 3. 日常运维与新协议扩展口令
+
+```bash
+# 查看运行状态、gRPC 零断流热更支持情况、已同步员工数与当前软限速名单
+python3 /usr/local/bin/sub_agent.py status
+
+# 复用本机现有 Reality 密钥对，一键新增 VLESS + Reality + XHTTP 入站并推送面板
+python3 /usr/local/bin/sub_agent.py add-xhttp --port 28615
+
+# 手动立即触发一次流量/在线源 IP 上报与员工配置热同步
+python3 /usr/local/bin/sub_agent.py sync
+
+# 一键卸载 sub-agent 并 100% 无损还原接管前的原始 Xray 配置
+python3 /usr/local/bin/sub_agent.py rollback
+
+# 附：在 sing-box 节点机上开启 / 关闭 Hysteria2 UDP 端口跳跃（独立 nftables 表持久化）
+bash reality.sh --hy2-hop 30000-31000
+bash reality.sh --hy2-hop off
+```
+
+---
+
+## 六、 企业双空间运维与订阅域名隔离
+
+### 1. 花名册批量建号格式与多端订阅后缀
+
+在面板顶栏切至 **企业** 空间，点击员工列表右上角 **批量导入名单**，支持从 Excel 直接粘贴（逗号或 Tab 分隔）：
+
+```text
+# 每行格式：姓名, 部门(可省), 单日配额GB(可省,-1跟随全局/0不限), 小红书默认区(可省,us/uk/nz/it)
+张三, 小红书美区组, 15, us
+李四, 小红书英区组, 15, uk
+王五, 研发部
+```
+
+创建后点击 **导出 CSV** 即可下载带 UTF-8-BOM 的交付表（Excel 直开不乱码）。直接将交付页链接发给同事即可自适应四端：
+
+- **一键交付引导页（唯一分发入口）**：`/sub/<token>/guide`
+- **Clash Verge / Mihomo**：`/sub/<token>/clash.yaml`
+- **Shadowrocket（iOS / Mac 两步导入）**：节点 `/sub/<token>/nodes.txt` + 规则 `/sub/<token>/shadowrocket.conf`
+- **sing-box / Stash / Loon / 圈X / v2rayN**：`/singbox.json` · `/stash.yaml` · `/loon.lcf` · `/quanx.conf` · `?target=v2ray`
+
+### 2. 企业专属订阅域名 Nginx 只读隔离反代（推荐）
+
+单独解析一个企业订阅子域名填入面板 `企业策略 -> 企业专属订阅域名`，并在 Nginx 中仅放行 `/sub/` 与 `/vendor/`，彻底向全员隐藏管理后台与个人域名：
 
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name sub-corp.example.com;
+    server_name corp-sub.example.com;
     # ssl_certificate / ssl_certificate_key ...
 
     location ^~ /sub/ {
@@ -115,167 +296,11 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
-
     location ^~ /vendor/ {
         proxy_pass http://127.0.0.1:8090;
     }
-
     location / {
         return 404;
     }
 }
 ```
-
----
-
-## 四、订阅路由速查
-
-所有客户端出口均基于统一前缀 `https://<域名>/sub/<TOKEN>`，支持在 URL 末尾追加 `?include=美国|香港&exclude=备用` 临时过滤节点：
-
-| 客户端 / 场景 | 路径后缀 | 输出说明 |
-| :--- | :--- | :--- |
-| **一键交付引导页** | `/guide` | **直接发给同事的唯一链接**（浏览器直接访问根路径亦自动展示引导页） |
-| **Clash Verge / Mihomo** | `/clash.yaml` | 完整策略组配置，含 XHTTP、Hy2 端口跳跃与 VLESS `xudp` |
-| **Shadowrocket 节点** | `/nodes.txt` | 小火箭第一步节点订阅（iPhone / iPad / Apple Silicon Mac 通用） |
-| **Shadowrocket 规则** | `/shadowrocket.conf` | 小火箭第二步办公与小红书分流规则配置 |
-| **sing-box / Hiddify** | `/singbox.json` | sing-box 1.11+ `.srs` 规则集配置（自动过滤 XHTTP 节点） |
-| **Stash / 老核 Clash** | `/stash.yaml` | 自动展开动态分组并清理空策略组的兼容配置 |
-| **Loon / Quantumult X** | `/loon.lcf` · `/quanx.conf` | iOS 完整远程分流配置 |
-| **v2rayN / v2rayNG** | `?target=v2ray` | 标准 Base64 纯节点列表（不含服务端分流策略组） |
-
----
-
-## 五、企业空间后台操作指南
-
-### 1. 全局策略、黑白名单与 Seafile 分发
-
-切至面板顶栏 **企业** 空间，点击 **企业策略**：
-
-- **配额与风控**：配置默认单日高速配额（如 `5 GB`，填 `0` 不限）、超额软限速（如 `2mbps`）、每日重置时区（默认 `+08:00`）、24h 外部活跃 IP 上限，以及**公司办公室公网 IP 白名单**（如 `111.9.33.25/32, 183.220.89.162/32`，免计入员工多设备外泄告警）。
-- **路由黑白名单**：支持一键封禁 BT/迅雷、测速刷流站、游戏平台、系统自动更新、SMTP 端口、成人站点，以及开启**防误开全局模式大陆回国流量**；支持按行填入自定义屏蔽域名/`geosite:`、目标 IP/CIDR 黑名单与置顶白名单。
-- **Seafile 客户端下载**：按 `Windows / macOS / iOS / Android` 填入内网或 Seafile 网盘安装包直链与提取码，员工打开交付页时自动置顶展示免翻墙下载卡片。
-
-### 2. 花名册批量发卡与 CSV 导出
-
-点击员工面板右上角 **批量导入名单**，支持直接从 Excel 复制粘贴（逗号或 Tab 分隔），每行一位员工：
-
-```text
-# 格式：姓名, 部门(可省), 单日配额GB(可省,-1跟随全局/0不限), 小红书默认区(可省,us/uk/nz/it)
-张三, 小红书美区组, 15, us
-李四, 小红书英区组, 15, uk
-王五, 市场部
-赵六, 研发部
-```
-
-创建完成后点击 **导出 CSV**，即可下载带 UTF-8-BOM 的交付总表（Windows Excel 双击直开不乱码）。员工列表支持按 **全部 / 在线 / 未激活 / 限速或超限** 一键筛选跟进推广进度。
-
-### 3. 服务器机房月流量账单
-
-在顶栏点击 **机房流量**，可将节点服务器纳入月度流量监控：
-
-- 支持设置每月账单重置日（`1~31` 号，小月自动对齐月末）与月流量包上限（GB）；
-- 支持切换 **双向合计（网卡入 + 出）**、**仅计出站**、**单向取大** 三种机房计费口径；
-- 中途接入的机器可填写 **校准本周期当前已用 (GB)** 与 VPS 服务商后台对齐，跨入下一账单日后校准偏移自动归零。
-
----
-
-## 六、节点服务器接入指南
-
-### 1. 存量 Xray 节点动态接管 (`sub_agent.py` v3.4)
-
-`sub_agent.py` 为纯 Python 3.11+ 标准库单文件脚本（零第三方依赖），支持无损接管现有 `xray` 或 `xray-new` 实例。
-
-**首次部署流程：**
-
-```bash
-# 1. 从中心机上传脚本至目标节点服务器
-scp /opt/sub-manager/sub_agent.py root@节点IP:/usr/local/bin/sub_agent.py
-chmod 755 /usr/local/bin/sub_agent.py
-
-# 2. 在节点服务器生成配置文件并填入 SUB_API 与 PUSH_TOKEN
-python3 /usr/local/bin/sub_agent.py init
-nano /etc/sub-agent/agent.env
-
-# 3. 更新 Loyalsoldier 增强版 geosite.dat / geoip.dat 规则库
-python3 /usr/local/bin/sub_agent.py update-geo
-
-# 4. 只读预检通过后，自动推送节点入库并注册 systemd 守护服务
-python3 /usr/local/bin/sub_agent.py check
-python3 /usr/local/bin/sub_agent.py install
-```
-
-**`/etc/sub-agent/agent.env` 配置参考：**
-
-```ini
-SUB_API="https://sub-panel.example.com"
-PUSH_TOKEN="填入面板顶栏「部署密钥」中的 PUSH_TOKEN"
-
-NODE_NAME="tff-sjc-1"
-NODE_REGION="us"
-NODE_DOMAIN=""
-SOURCE_ID="tff-sjc-1:xray-new"
-NODE_POOL="corp"
-
-# 留空自动探测默认公网出口网卡 (如 ens18)；单机跑多实例时仅主实例设 REPORT_NIC="1"
-NIC_INTERFACE=""
-REPORT_NIC="1"
-
-XRAY_SERVICE="xray-new"
-XRAY_BIN="/usr/local/bin/xray-new"
-XRAY_CONFIG="/usr/local/etc/xray-new/config.json"
-
-# 1=保留原配置中的静态共享 UUID (灰度期老连接不断流)；全员切换新订阅后改 0 彻底废除旧密钥
-KEEP_STATIC_CLIENTS="1"
-
-API_PORT="10085"
-SHAPER_PORT="10086"
-SYNC_INTERVAL="60"
-```
-
-**`sub_agent.py` 运维子命令速查：**
-
-| 命令 | 功能说明 |
-| :--- | :--- |
-| `sub_agent.py status` | 查看守护进程状态、gRPC 零断流热更新支持情况、已同步员工数与当前限速名单 |
-| `sub_agent.py check` | 只读拉取面板配置并调用 `xray run -test` 校验候选配置，不修改现网文件 |
-| `sub_agent.py sync` | 立即执行一次流量/在线 IP 上报与员工/路由规则热同步 |
-| `sub_agent.py push-nodes` | 重新扫描本机公网入站并原子同步至面板节点池 |
-| `sub_agent.py add-xhttp --port 28615` | 复用本机现有 Reality 密钥对一键开启 `Reality + XHTTP` 入站并推送面板 |
-| `sub_agent.py update-geo` | 原子下载更新 `geosite.dat` 与 `geoip.dat` 并平滑重载服务 |
-| `sub_agent.py selftest` | 在本地回环执行 3 并发异步令牌桶流控精度自检 |
-| `sub_agent.py rollback` | 停用卸载 `sub-agent` 并 100% 还原接管前备份的原始 Xray 配置 |
-
-### 2. 新服务器 `sing-box` 四协议一键部署 (`menu.sh` / `reality.sh`)
-
-```bash
-# 交互式部署 REALITY + Hysteria2 + TUIC + Shadowsocks
-bash menu.sh
-
-# 为 Hysteria2 开启或关闭 UDP 端口跳跃 (独立 nftables 表持久化重定向)
-bash reality.sh --hy2-hop 30000-31000
-bash reality.sh --hy2-hop off
-
-# 手动推送节点至指定空间 (默认 personal，设 NODE_POOL=corp 推入企业池)
-NODE_POOL=corp SUB_API="https://..." PUSH_TOKEN="..." bash push_to_sub.sh
-```
-
-### 3. 仅单次提取现有静态 Xray 节点 (`xray_to_sub.sh`)
-
-适用于暂不部署 `sub_agent.py`、仅需将静态共享 UUID 节点提取入库的机器：
-
-```bash
-NODE_POOL=corp NODE_REGION=hk NODE_NAME="tff-hk-1" \
-  SUB_API="https://..." PUSH_TOKEN="..." \
-  XRAY_CONFIG="/usr/local/etc/xray/config.json" bash xray_to_sub.sh
-```
-
----
-
-## 七、监控接口、备份与恢复
-
-- **健康探活与日报接口**：
-  - `GET /api/health`（免鉴权）：正常返回 `200` 及 `{"status":"ok","db":"ok","config_ok":true}`，异常返回 `503`。
-  - `GET /api/report`（携带 `Authorization: Bearer <REPORT_TOKEN>`）：输出令牌到期、24h 外部 IP 超限与机房月流量超阈值预警摘要，供 Telegram 早报脚本定时拉取。
-- **在线热备份与灾难恢复**：
-  - **热备份**：宿主机定时执行 `/bin/bash /opt/sub-manager/backup_db.sh`（或在面板点击 `数据备份 -> 下载快照`），底层调用 SQLite Online Backup API，不锁库、无 `-wal` 脏页。
-  - **安全恢复**：面板上传备份 `.db` 仅做完整性校验与暂存；确认无误后在宿主机执行 `RESTORE_DB=/opt/sub-manager/data/restore-pending-xxx.db bash /opt/sub-manager/restore.sh` 完成带自动回滚保护的停服恢复。
