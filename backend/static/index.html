@@ -1700,6 +1700,7 @@
         <h2>⚙️ 企业办公策略与客户端分发中心</h2>
         <div class="row">
           <button class="sm" :class="policyTab==='quota'?'primary':''" @click="policyTab='quota'">配额与风控</button>
+          <button class="sm" :class="policyTab==='l7'?'primary':''" @click="policyTab='l7'">🛡 路由黑白名单</button>
           <button class="sm" :class="policyTab==='downloads'?'primary':''" @click="policyTab='downloads'">Seafile 客户端下载</button>
         </div>
       </div>
@@ -1728,15 +1729,37 @@
           </label>
         </div>
 
-        <label>节点端 L7 协议防滥用开关 (由 sub-agent 同步至办公节点)</label>
-        <div class="row" style="gap:16px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_bt"> 封禁 BT / 迅雷 P2P 下载</label>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_games"> 封禁 Steam / Epic 等游戏平台</label>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_smtp"> 封禁垃圾邮件端口 (25/465)</label>
-        </div>
-
         <label>交付页顶部办公提示语 (展示在员工接入指南顶部，可随时修改或清空)</label>
         <input v-model="policyForm.onboarding_notice" placeholder="如：手机端运营小红书请拔除国内 SIM 卡并关闭定位权限...">
+      </div>
+
+      <div v-else-if="policyTab==='l7'">
+        <label style="margin-top:0">一键防滥用预设开关 (由 sub-agent 自动热同步至全部企业办公节点)</label>
+        <div class="grid2" style="padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-elev);gap:10px">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_bt"> 封禁 BT / PT / 迅雷 P2P 协议</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_speedtest"> 封禁测速刷流站 (Speedtest / Fast.com)</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_games"> 封禁游戏平台下载 (Steam / Epic / 暴雪 / PSN)</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_os_updates"> 封禁系统大包自动更新 (Windows / iOS 更新源)</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_smtp"> 封禁垃圾邮件高危端口 (25 / 465 / 587)</label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_porn"> 封禁成人与不良站点 (geosite:category-porn)</label>
+          <label style="grid-column:1 / -1;display:flex;align-items:center;gap:6px;margin:2px 0 0;padding-top:8px;border-top:1px dashed var(--border);color:var(--accent);font-weight:600;cursor:pointer">
+            <input type="checkbox" v-model="policyForm.block_cn_return">
+            🛡 防误开「全局模式」大陆回国流量 (拦截 geosite:cn + geoip:cn，已自动置顶豁免小红书全系域名)
+          </label>
+        </div>
+
+        <div class="grid2" style="margin-top:6px">
+          <div>
+            <label>🚫 自定义屏蔽域名 / GeoSite (每行或逗号分隔)</label>
+            <textarea v-model="l7Text.blockDomains" rows="5" spellcheck="false" placeholder="example.com&#10;geosite:category-ads-all&#10;keyword:torrent"></textarea>
+          </div>
+          <div>
+            <label>🎯 目标 IP / 网段黑名单 (替代旧 QoS deny_ips)</label>
+            <textarea v-model="l7Text.blockIps" rows="5" spellcheck="false" placeholder="98.98.70.69&#10;198.51.100.0/24&#10;2001:db8::/32"></textarea>
+          </div>
+        </div>
+        <label>✅ 最高优先级域名白名单 (防被宽泛规则误杀；超额限速员工访问白名单同样受 2Mbps 限速约束)</label>
+        <textarea v-model="l7Text.allowDomains" rows="3" spellcheck="false" placeholder="partner.example.com&#10;full:api.internal.example.com"></textarea>
       </div>
 
       <div v-else>
@@ -1969,7 +1992,7 @@ createApp({
       activePool: localStorage.getItem('sm_pool')==='corp' ? 'corp' : 'personal',
       nodes:[], tokens:[], pushToken:'', tokSearch:'',
       corpPolicy:{default_daily_quota_gb:5,default_throttle_rate:'2mbps',utc_offset:'+08:00',corp_sub_base_url:'',default_ip_limit_24h:5,ip_over_action:'warn',xhs_allowed_regions:['us','uk','nz','it'],downloads:{windows:[],macos:[],ios:[],android:[]}},
-      showCorpPolicy:false, policyTab:'quota', dlOsTab:'windows', policyForm:{downloads:{windows:[],macos:[],ios:[],android:[]}},
+      showCorpPolicy:false, policyTab:'quota', dlOsTab:'windows', policyForm:{downloads:{windows:[],macos:[],ios:[],android:[]}}, l7Text:{blockDomains:'',blockIps:'',allowDomains:''},
       showBatchModal:false, batchText:'', batchBusy:false,
       showCorpTraffic:false, trafficData:{day:'',ranking:[],agents:[]},
       serverBilling:[], serverCandidates:[], showServerModal:false, srvForm:null,
@@ -2549,6 +2572,11 @@ createApp({
       const clone = JSON.parse(JSON.stringify(this.corpPolicy));
       clone.downloads = clone.downloads || {};
       ['windows','macos','ios','android'].forEach(k=>{ if(!Array.isArray(clone.downloads[k])) clone.downloads[k]=[]; });
+      this.l7Text = {
+        blockDomains: (clone.custom_block_domains || []).join('\n'),
+        blockIps: (clone.custom_block_ips || []).join('\n'),
+        allowDomains: (clone.custom_allow_domains || []).join('\n'),
+      };
       this.policyForm = clone;
       this.showCorpPolicy = true;
     },
@@ -2558,7 +2586,8 @@ createApp({
     },
     async saveCorpPolicy(){
       try{
-        const r = await this.api('/api/admin/corp/policy',{method:'PUT',body:JSON.stringify(this.policyForm)});
+        const payload = {...this.policyForm, custom_block_domains:this.l7Text.blockDomains, custom_block_ips:this.l7Text.blockIps, custom_allow_domains:this.l7Text.allowDomains};
+        const r = await this.api('/api/admin/corp/policy',{method:'PUT',body:JSON.stringify(payload)});
         this.corpPolicy = r.policy;
         this.showCorpPolicy = false;
         await this.loadTokens();

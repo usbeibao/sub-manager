@@ -699,6 +699,71 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(len(rep_daily["servers"]["warnings"]), 1)
 
 
+
+    def test_p12_l7_domain_ip_blacklist_whitelist_cn_return_and_xudp(self):
+        sys.path.insert(0, str(ROOT))
+        import sub_agent
+
+        # 1. 非法 IP/CIDR 保存时必须 400 拦截，防污染节点 Xray 配置
+        r_bad = self.client.put('/api/admin/corp/policy', json={'custom_block_ips': ['999.999.1.1']})
+        self.assertEqual(r_bad.status_code, 400)
+
+        # 2. 保存完整 L7 黑白名单 + 开启防大陆回国流量 + 目标 IP 黑名单 (替代旧 QoS deny_ips)
+        r_ok = self.client.put('/api/admin/corp/policy', json={
+            'block_speedtest': True,
+            'block_os_updates': True,
+            'block_porn': True,
+            'block_cn_return': True,
+            'custom_block_domains': 'douyin.com\n*.bad.example.com\ncategory-ads-all',
+            'custom_block_ips': '98.98.70.69\n198.51.100.0/24',
+            'custom_allow_domains': 'vip.bad.example.com',
+        })
+        self.assertEqual(r_ok.status_code, 200, r_ok.data)
+
+        ag_cfg = self.client.get('/api/agent/config', headers={'Authorization': 'Bearer test-push-only'}).json
+        l7 = ag_cfg['l7_rules']
+        # 普通域名必须编译为 O(1) domain: 后缀而非低效 regexp；防回国自动豁免小红书
+        self.assertIn('domain:douyin.com', l7['block_domains'])
+        self.assertIn('domain:bad.example.com', l7['block_domains'])
+        self.assertIn('geosite:category-ads-all', l7['block_domains'])
+        self.assertIn('domain:speedtest.net', l7['block_domains'])
+        self.assertIn('geosite:cn', l7['block_domains'])
+        self.assertIn('domain:xiaohongshu.com', l7['allow_domains'])
+        self.assertIn('domain:vip.bad.example.com', l7['allow_domains'])
+        self.assertIn('98.98.70.69/32', l7['hard_block_ips'])
+        self.assertEqual(l7['cn_return_ips'], ['geoip:cn'])
+
+        # 3. 校验 Xray 5 层防绕过路由顺序 + 100% 无损卸载哈希一致性
+        sjc_doc = {
+            'inbounds': [{'port': 28513, 'protocol': 'vless', 'tag': 'VLESSReality',
+                          'settings': {'clients': [{'id': 'static-u', 'flow': 'xtls-rprx-vision'}], 'decryption': 'none'},
+                          'streamSettings': {'network': 'tcp', 'security': 'reality',
+                                             'realitySettings': {'publicKey': 'b'*43, 'serverNames': ['gateway.icloud.com'], 'shortIds': ['']}}}],
+            'outbounds': [{'tag': 'direct', 'protocol': 'freedom', 'settings': {}},
+                          {'tag': 'blackhole', 'protocol': 'blackhole', 'settings': {}}],
+            'routing': {'rules': [
+                {'type': 'field', 'ip': ['127.0.0.1/32'], 'outboundTag': 'blackhole'},
+                {'type': 'field', 'network': 'udp,tcp', 'outboundTag': 'direct'},
+            ]},
+        }
+        users = [{'token_id': 11, 'email': 'u11@corp.sub', 'uuid': 'u-11', 'password': 'p11', 'throttled': True, 'throttle_rate': '2mbps'}]
+        cand = sub_agent.transform_xray_config(sjc_doc, users, ag_cfg['l7_block'], l7_rules=l7)
+        rtags = [r.get('ruleTag', '') for r in cand['routing']['rules']]
+        # 严格递增顺序: api -> block-ip -> thr-quic -> allow-thr-11 -> allow-direct -> block-dom -> block-cnip -> thr-11
+        ordered = ['sm-rule-api', 'sm-rule-block-ip', 'sm-rule-thr-quic', 'sm-rule-allow-thr-11',
+                   'sm-rule-allow-direct', 'sm-rule-block-dom', 'sm-rule-block-cnip', 'sm-rule-thr-11']
+        indices = [rtags.index(tag) for tag in ordered]
+        self.assertEqual(indices, sorted(indices))
+        self.assertEqual(sub_agent.canonical_hash(sub_agent.strip_agent_artifacts(cand)), sub_agent.canonical_hash(sjc_doc))
+
+        # 4. 校验 Clash 与 sing-box 均已开启 VLESS xudp 包编码
+        models.create_node(dict(name='tff-us-xudp', type='reality', server='198.51.100.99', port=443,
+                                region='us', pool='corp', multi_user=True, params=dict(uuid='u', pbk='a'*43, sni='apple.com')))
+        tok_c = models.create_token(label='测试员', pool='corp')
+        self.assertIn('packet-encoding: xudp', self.client.get(f'/sub/{tok_c}/clash.yaml').data.decode())
+        self.assertIn('"packet_encoding": "xudp"', self.client.get(f'/sub/{tok_c}/singbox.json').data.decode())
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

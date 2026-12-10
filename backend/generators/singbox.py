@@ -24,6 +24,7 @@ def node_to_outbound(n, counter=None):
             "server": server,
             "server_port": port,
             "uuid": p["uuid"],
+            "packet_encoding": "xudp",
             "tls": {
                 "enabled": True,
                 "server_name": p.get("sni", ""),
@@ -42,7 +43,7 @@ def node_to_outbound(n, counter=None):
         return ob
 
     if t == "vless":
-        ob = {"type": "vless", "tag": tag, "server": server, "server_port": port, "uuid": p["uuid"]}
+        ob = {"type": "vless", "tag": tag, "server": server, "server_port": port, "uuid": p["uuid"], "packet_encoding": "xudp"}
         if p.get("flow"):
             ob["flow"] = p["flow"]
         if p.get("tls"):
@@ -64,6 +65,7 @@ def node_to_outbound(n, counter=None):
             "uuid": p["uuid"],
             "security": p.get("security", "auto"),
             "alter_id": int(p.get("alterId", 0)),
+            "packet_encoding": "packetaddr",
         }
         if p.get("tls"):
             ob["tls"] = {"enabled": True, "server_name": p.get("sni", "")}

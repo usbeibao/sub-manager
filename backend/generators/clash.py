@@ -34,7 +34,7 @@ def node_to_clash(n, counter=None):
 
     if t == "reality":
         d = {**base, "type": "vless", "uuid": p["uuid"], "network": p.get("network", "tcp"),
-             "tls": True, "udp": True, "servername": p.get("sni", ""),
+             "tls": True, "udp": True, "packet-encoding": "xudp", "servername": p.get("sni", ""),
              "reality-opts": {"public-key": p.get("pbk", ""), "short-id": p.get("sid", "")},
              "client-fingerprint": p.get("fp", "chrome")}
         if p.get("flow"):
@@ -43,7 +43,7 @@ def node_to_clash(n, counter=None):
             d["grpc-opts"] = {"grpc-service-name": p.get("serviceName", "grpc")}
         return d
     if t == "vless":
-        d = {**base, "type": "vless", "uuid": p["uuid"], "network": p.get("network", "tcp"), "udp": True}
+        d = {**base, "type": "vless", "uuid": p["uuid"], "network": p.get("network", "tcp"), "udp": True, "packet-encoding": "xudp"}
         if p.get("tls"):
             d["tls"] = True; d["servername"] = p.get("sni", "")
         if p.get("network") == "ws":

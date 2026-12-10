@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "3.1"
+VERSION = "3.2"
 DEFAULT_ENV_FILE = Path("/etc/sub-agent/agent.env")
 DEFAULT_STATE_DIR = Path("/var/lib/sub-agent")
 SERVICE_NAME = "sub-agent.service"
@@ -221,6 +221,7 @@ def transform_xray_config(
     users: list,
     l7_block: dict,
     *,
+    l7_rules: dict | None = None,
     api_port: int = 10085,
     shaper_port: int = 10086,
     shaper_secret: str = "sm-local-secret",
@@ -320,12 +321,19 @@ def transform_xray_config(
             },
         })
 
-    # 3. 编排路由规则顺序
+    # 3. 编排 5 层零绕过路由规则顺序:
+    #    [0] 本地统计 API -> [1] 硬安全黑洞 (SSRF/BT/SMTP/目标IP黑名单)
+    #    -> [2] 域名白名单 (超额员工走各自限速桶, 正常员工走直连, 防白名单绕过限速!)
+    #    -> [3] 域名黑名单与防全局回国流量 -> [4] 超额员工兜底限速桶 -> [5] 原有常规出站规则
     routing = doc.setdefault("routing", {})
     orig_rules = list(routing.get("rules") or [])
     api_rule = {"type": "field", "ruleTag": "sm-rule-api", "inboundTag": ["sm-api-in"], "outboundTag": "sm-api"}
 
-    # 找到前导 blackhole 安全拦截规则的末尾位置
+    default_direct_tag = next(
+        (o.get("tag") for o in outbounds if str(o.get("protocol", "")).lower() in ("freedom", "direct") and o.get("tag")),
+        "direct",
+    )
+
     insert_pos = 0
     has_bt_block = False
     for idx, r in enumerate(orig_rules):
@@ -336,15 +344,23 @@ def transform_xray_config(
         else:
             break
 
+    eff = l7_rules if isinstance(l7_rules, dict) else (l7_block or {})
+    allow_domains = list(eff.get("allow_domains") or [])
+    block_domains = list(eff.get("block_domains") or [])
+    hard_block_ips = list(eff.get("hard_block_ips") or [])
+    cn_return_ips = list(eff.get("cn_return_ips") or [])
+
     injected = []
-    if l7_block.get("block_bt", True) and not has_bt_block:
+    if eff.get("block_bt", True) and not has_bt_block:
         injected.append({"type": "field", "ruleTag": "sm-rule-bt", "protocol": ["bittorrent"], "outboundTag": bh_tag})
-    if l7_block.get("block_smtp", True):
+    if eff.get("block_smtp", True):
         injected.append({"type": "field", "ruleTag": "sm-rule-smtp", "port": "25,465,587", "outboundTag": bh_tag})
+    if hard_block_ips:
+        injected.append({"type": "field", "ruleTag": "sm-rule-block-ip", "ip": hard_block_ips, "outboundTag": bh_tag})
 
     if throttled_users:
         thr_emails = [u["email"] for u in throttled_users]
-        # 阻断超额用户的 UDP 443 (QUIC)，令浏览器零感知平滑退回 TCP HTTP/2 接受令牌桶流控
+        # 阻断超额用户的 UDP 443 (QUIC)，确保其访问白名单或普通站点均走 TCP 接受令牌桶精准限速
         injected.append({
             "type": "field",
             "ruleTag": "sm-rule-thr-quic",
@@ -353,13 +369,35 @@ def transform_xray_config(
             "port": "443",
             "outboundTag": bh_tag,
         })
+
+    if allow_domains:
         for u in throttled_users:
             injected.append({
                 "type": "field",
-                "ruleTag": f"sm-rule-thr-{u['token_id']}",
+                "ruleTag": f"sm-rule-allow-thr-{u['token_id']}",
                 "user": [u["email"]],
+                "domain": allow_domains,
                 "outboundTag": f"sm-thr-{u['token_id']}",
             })
+        injected.append({
+            "type": "field",
+            "ruleTag": "sm-rule-allow-direct",
+            "domain": allow_domains,
+            "outboundTag": default_direct_tag,
+        })
+
+    if block_domains:
+        injected.append({"type": "field", "ruleTag": "sm-rule-block-dom", "domain": block_domains, "outboundTag": bh_tag})
+    if cn_return_ips:
+        injected.append({"type": "field", "ruleTag": "sm-rule-block-cnip", "ip": cn_return_ips, "outboundTag": bh_tag})
+
+    for u in throttled_users:
+        injected.append({
+            "type": "field",
+            "ruleTag": f"sm-rule-thr-{u['token_id']}",
+            "user": [u["email"]],
+            "outboundTag": f"sm-thr-{u['token_id']}",
+        })
 
     routing["rules"] = [api_rule] + orig_rules[:insert_pos] + injected + orig_rules[insert_pos:]
     return doc
@@ -806,6 +844,7 @@ class AgentController:
         remote = http_json("GET", f"{self.cfg['SUB_API']}/api/agent/config", self.cfg["PUSH_TOKEN"])
         users = remote.get("users") or []
         l7_block = remote.get("l7_block") or {}
+        l7_rules_cfg = remote.get("l7_rules")
 
         cfg_path, raw_bytes, live_doc = self.load_live_doc()
         if not dry_run:
@@ -856,13 +895,30 @@ class AgentController:
             live_doc,
             users,
             l7_block,
+            l7_rules=l7_rules_cfg,
             api_port=int(self.cfg["API_PORT"]),
             shaper_port=int(self.cfg["SHAPER_PORT"]),
             shaper_secret=self.get_shaper_secret(),
             keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
         )
+        try:
+            validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
+        except RuntimeError as exc:
+            # 若老节点 geosite.dat 过旧缺少某个 geosite:/geoip: 标签，自动剥离 geo 项降级重试，绝不阻塞员工同步与限速
+            if isinstance(l7_rules_cfg, dict) and ("geosite:" in str(l7_rules_cfg) or "geoip:" in str(l7_rules_cfg)):
+                print(f"[warn] Xray Geo 规则校验异常，自动剥离未知 geosite/geoip 标签后降级应用 (可执行 sub_agent.py update-geo 更新规则库): {exc}", file=sys.stderr)
+                fallback_l7 = copy.deepcopy(l7_rules_cfg)
+                for k in ("allow_domains", "block_domains", "hard_block_ips", "cn_return_ips"):
+                    fallback_l7[k] = [x for x in (fallback_l7.get(k) or []) if not str(x).startswith(("geosite:", "geoip:"))]
+                candidate = transform_xray_config(
+                    live_doc, users, l7_block, l7_rules=fallback_l7,
+                    api_port=int(self.cfg["API_PORT"]), shaper_port=int(self.cfg["SHAPER_PORT"]),
+                    shaper_secret=self.get_shaper_secret(), keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
+                )
+                validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
+            else:
+                raise
         changed = canonical_hash(live_doc) != canonical_hash(candidate)
-        validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
 
         summary = {
             "users": len(users),
@@ -938,6 +994,36 @@ async def run_daemon(ctrl: AgentController):
                 pass
     finally:
         await shaper.stop()
+
+
+
+def update_xray_geo_assets(xray_bin: str, service: str = ""):
+    """原子下载更新 Loyalsoldier 增强版 geosite.dat 与 geoip.dat 到 Xray 资源目录。"""
+    bin_dir = Path(xray_bin).resolve().parent
+    candidates = [Path("/usr/local/share/xray"), bin_dir]
+    target_dir = next((d for d in candidates if (d / "geosite.dat").is_file()), candidates[0])
+    target_dir.mkdir(parents=True, exist_ok=True)
+    base_url = "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download"
+
+    with tempfile.TemporaryDirectory(prefix="sub-agent-geo-") as td:
+        td_p = Path(td)
+        for fname in ("geosite.dat", "geoip.dat"):
+            url = f"{base_url}/{fname}"
+            print(f"正在下载 {url} ...")
+            req = urllib.request.Request(url, headers={"User-Agent": f"sub-agent/{VERSION}"})
+            with urllib.request.urlopen(req, timeout=45) as r:
+                raw = r.read()
+            if len(raw) < 100_000:
+                raise RuntimeError(f"{fname} 下载体积异常 ({len(raw)} bytes)，已中止替换")
+            (td_p / fname).write_bytes(raw)
+        for fname in ("geosite.dat", "geoip.dat"):
+            atomic_write_preserve(target_dir / fname, (td_p / fname).read_bytes())
+    print(f"✓ GeoSite / GeoIP 规则库已原子更新至: {target_dir}")
+    if service:
+        st = subprocess.run(["systemctl", "is-active", service], capture_output=True, text=True).stdout.strip()
+        if st == "active":
+            restart_xray_checked(service)
+            print(f"✓ 已平滑重启 {service} 加载最新规则库")
 
 
 def install_systemd(env_path: Path):
@@ -1025,7 +1111,7 @@ def main():
     p = argparse.ArgumentParser(description="星枢 · Sub-Manager 企业节点 Agent")
     p.add_argument("--env", type=Path, default=DEFAULT_ENV_FILE, help="配置文件路径")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("init", "check", "push-nodes", "sync", "daemon", "install", "status", "rollback", "selftest"):
+    for name in ("init", "check", "push-nodes", "sync", "daemon", "install", "status", "rollback", "selftest", "update-geo"):
         sub.add_parser(name)
     args = p.parse_args()
 
@@ -1084,6 +1170,8 @@ def main():
             install_systemd(args.env)
         elif args.cmd == "rollback":
             ctrl.rollback()
+        elif args.cmd == "update-geo":
+            update_xray_geo_assets(cfg["XRAY_BIN"], cfg["XRAY_SERVICE"])
         elif args.cmd == "daemon":
             asyncio.run(run_daemon(ctrl))
 

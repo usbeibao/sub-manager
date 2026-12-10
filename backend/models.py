@@ -27,6 +27,13 @@ DEFAULT_CORP_POLICY = {
     "block_bt": True,
     "block_smtp": True,
     "block_games": True,
+    "block_speedtest": True,
+    "block_os_updates": False,
+    "block_porn": False,
+    "block_cn_return": False,
+    "custom_block_domains": [],
+    "custom_block_ips": [],
+    "custom_allow_domains": [],
     "onboarding_notice": "手机端运营小红书建议拔除国内 SIM 卡并关闭小红书定位权限，避免基站/GPS 暴露国内属地。",
     "downloads": {
         "windows": [
@@ -443,9 +450,19 @@ def set_corp_policy(patch_data):
     if "xhs_allowed_regions" in patch_data and isinstance(patch_data["xhs_allowed_regions"], list):
         regions = [str(r).strip().lower() for r in patch_data["xhs_allowed_regions"] if str(r).strip()]
         cur["xhs_allowed_regions"] = regions or ["us"]
-    for bkey in ("block_bt", "block_smtp", "block_games"):
+    for bkey in ("block_bt", "block_smtp", "block_games", "block_speedtest", "block_os_updates", "block_porn", "block_cn_return"):
         if bkey in patch_data:
             cur[bkey] = bool(patch_data[bkey])
+    if any(k in patch_data for k in ("custom_block_domains", "custom_block_ips", "custom_allow_domains")):
+        import l7_rules
+        bd, bi, ad = l7_rules.validate_and_clean_lists(
+            patch_data.get("custom_block_domains", cur.get("custom_block_domains", [])),
+            patch_data.get("custom_block_ips", cur.get("custom_block_ips", [])),
+            patch_data.get("custom_allow_domains", cur.get("custom_allow_domains", [])),
+        )
+        cur["custom_block_domains"] = bd
+        cur["custom_block_ips"] = bi
+        cur["custom_allow_domains"] = ad
     if "onboarding_notice" in patch_data:
         cur["onboarding_notice"] = str(patch_data["onboarding_notice"] or "").strip()[:500]
     if "downloads" in patch_data and isinstance(patch_data["downloads"], dict):

@@ -12,6 +12,7 @@ import io
 from flask import Blueprint, request, jsonify, Response
 
 import models
+import l7_rules
 from auth import admin_required, push_token_required
 from generators.common import derive_user_password
 
@@ -28,7 +29,10 @@ def get_policy():
 @admin_required
 def update_policy():
     data = request.get_json(force=True) or {}
-    updated = models.set_corp_policy(data)
+    try:
+        updated = models.set_corp_policy(data)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     return jsonify({"ok": True, "policy": updated})
 
 
@@ -181,6 +185,7 @@ def agent_get_config():
             "block_smtp": bool(policy.get("block_smtp", True)),
             "block_games": bool(policy.get("block_games", True)),
         },
+        "l7_rules": l7_rules.compile_l7_policy(policy),
         "users": users,
     })
 
