@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "3.2"
+VERSION = "3.3"
 DEFAULT_ENV_FILE = Path("/etc/sub-agent/agent.env")
 DEFAULT_STATE_DIR = Path("/var/lib/sub-agent")
 SERVICE_NAME = "sub-agent.service"
@@ -252,10 +252,18 @@ def transform_xray_config(
         "services": ["HandlerService", "StatsService"],
     }
 
-    # 1. 注入受管员工客户端 + 本地 gRPC API 入站
+    # 1. 注入受管员工客户端 + 本地 gRPC API 入站 (支持公网直连与 dokodemo-door 本机回环前置)
     inbounds = doc.setdefault("inbounds", [])
+    forwarded_loopback_ports = {
+        int(ib["settings"]["port"])
+        for ib in inbounds
+        if is_public_inbound(ib)
+        and str(ib.get("protocol") or "").lower() == "dokodemo-door"
+        and str(ib.get("settings", {}).get("port") or "").isdigit()
+    }
     for ib in inbounds:
-        if not is_public_inbound(ib):
+        ib_port = int(ib.get("port")) if str(ib.get("port") or "").isdigit() else 0
+        if not is_public_inbound(ib) and ib_port not in forwarded_loopback_ports:
             continue
         proto = str(ib.get("protocol") or "").lower()
         if proto not in ("vless", "vmess", "trojan"):
@@ -264,7 +272,12 @@ def transform_xray_config(
         orig_clients = settings.get("clients") or []
         static_clients = [c for c in orig_clients if not str(c.get("email") or "").endswith("@corp.sub")]
         seed = static_clients[0] if static_clients else {}
-        seed_flow = seed.get("flow", "xtls-rprx-vision" if ib.get("streamSettings", {}).get("security") == "reality" else "")
+        net = str(ib.get("streamSettings", {}).get("network") or "tcp").lower()
+        if net in ("tcp", "raw"):
+            seed_flow = seed.get("flow", "xtls-rprx-vision" if ib.get("streamSettings", {}).get("security") == "reality" else "")
+        else:
+            # XHTTP / WS / gRPC 严禁携带 xtls-rprx-vision flow
+            seed_flow = "" 
 
         kept = list(static_clients) if keep_static_clients else []
         seen_ids = {c.get("id") or c.get("password") for c in kept if (c.get("id") or c.get("password"))}
@@ -404,49 +417,207 @@ def transform_xray_config(
 
 
 def extract_corp_nodes(doc: dict, server_addr: str, node_name: str, region: str, pool: str = "corp") -> list:
-    """从 Xray 配置提取对外直连节点，用于注册到面板 corp 企业池。"""
+    """从 Xray 配置提取对外直连节点 (支持 Reality TCP / Reality XHTTP / TLS XHTTP 及 dokodemo 前置)。"""
     nodes = []
-    r_idx = 0
+    r_idx, r_xh_idx, tls_xh_idx = 0, 0, 0
     FallbackUUID = "00000000-0000-4000-8000-000000000000"
-    for ib in doc.get("inbounds", []):
-        if not is_public_inbound(ib) or ib.get("tag") == "sm-api-in":
+    pool_clean = "corp" if pool != "personal" else "personal"
+
+    all_ibs = doc.get("inbounds", [])
+    loopback_by_port = {
+        int(x["port"]): x
+        for x in all_ibs
+        if not is_public_inbound(x) and str(x.get("port") or "").isdigit()
+    }
+
+    for pub_ib in all_ibs:
+        if not is_public_inbound(pub_ib) or pub_ib.get("tag") == "sm-api-in":
             continue
+        pub_port = pub_ib.get("port")
+        if not str(pub_port).isdigit():
+            continue
+        pub_port = int(pub_port)
+
+        ib = pub_ib
+        if str(pub_ib.get("protocol") or "").lower() == "dokodemo-door":
+            tport = pub_ib.get("settings", {}).get("port")
+            if str(tport).isdigit() and int(tport) in loopback_by_port:
+                ib = loopback_by_port[int(tport)]
+            else:
+                continue
+
         proto = str(ib.get("protocol") or "").lower()
-        port = ib.get("port")
-        if not str(port).isdigit():
-            continue
-        port = int(port)
         stream = ib.get("streamSettings") or {}
-        sec = stream.get("security") or ""
+        sec = str(stream.get("security") or "").lower()
+        net_raw = str(stream.get("network") or "tcp").lower()
+        net = "xhttp" if net_raw in ("xhttp", "splithttp") else net_raw
         clients = ib.get("settings", {}).get("clients") or []
         first_c = clients[0] if clients else {}
+        tag_id = pub_ib.get("tag") or ib.get("tag") or pub_port
 
         if proto == "vless" and sec == "reality":
-            r_idx += 1
             rs = stream.get("realitySettings") or {}
             snames = rs.get("serverNames") or [""]
             sids = rs.get("shortIds") or [""]
-            suffix = str(r_idx) if r_idx > 1 else ""
+            sni = snames[0] if snames else ""
+            if net == "xhttp":
+                r_xh_idx += 1
+                xh = stream.get("xhttpSettings") or {}
+                suffix = str(r_xh_idx) if r_xh_idx > 1 else ""
+                params = {
+                    "uuid": first_c.get("id") or FallbackUUID,
+                    "pbk": rs.get("publicKey") or "",
+                    "sid": sids[0] if sids else "",
+                    "sni": sni,
+                    "fp": "chrome",
+                    "network": "xhttp",
+                    "path": xh.get("path") or "/",
+                    "host": xh.get("host") or sni,
+                    "mode": xh.get("mode") or "auto",
+                }
+                if rs.get("mldsa65Verify"):
+                    params["pqv"] = rs["mldsa65Verify"]
+                nodes.append({
+                    "source_key": f"reality-xhttp:{tag_id}",
+                    "name": f"{node_name}-Reality-XHTTP{suffix}",
+                    "type": "reality",
+                    "server": server_addr,
+                    "port": pub_port,
+                    "region": region,
+                    "pool": pool_clean,
+                    "multi_user": True,
+                    "params": params,
+                })
+            else:
+                r_idx += 1
+                suffix = str(r_idx) if r_idx > 1 else ""
+                nodes.append({
+                    "source_key": f"reality:{tag_id}",
+                    "name": f"{node_name}-Reality{suffix}",
+                    "type": "reality",
+                    "server": server_addr,
+                    "port": pub_port,
+                    "region": region,
+                    "pool": pool_clean,
+                    "multi_user": True,
+                    "params": {
+                        "uuid": first_c.get("id") or FallbackUUID,
+                        "flow": first_c.get("flow") or "xtls-rprx-vision",
+                        "pbk": rs.get("publicKey") or "",
+                        "sid": sids[0] if sids else "",
+                        "sni": sni,
+                        "fp": "chrome",
+                        "network": net,
+                    },
+                })
+        elif proto == "vless" and sec == "tls" and net == "xhttp":
+            tls_xh_idx += 1
+            tls_s = stream.get("tlsSettings") or {}
+            xh = stream.get("xhttpSettings") or {}
+            sni = tls_s.get("serverName") or xh.get("host") or server_addr
+            suffix = str(tls_xh_idx) if tls_xh_idx > 1 else ""
             nodes.append({
-                "source_key": f"reality:{ib.get('tag') or port}",
-                "name": f"{node_name}-Reality{suffix}",
-                "type": "reality",
-                "server": server_addr,
-                "port": port,
+                "source_key": f"vless-xhttp:{tag_id}",
+                "name": f"{node_name}-XHTTP-TLS{suffix}",
+                "type": "vless",
+                "server": sni if "." in sni and not sni.replace(".", "").isdigit() else server_addr,
+                "port": pub_port,
                 "region": region,
-                "pool": "corp" if pool != "personal" else "personal",
+                "pool": pool_clean,
                 "multi_user": True,
                 "params": {
                     "uuid": first_c.get("id") or FallbackUUID,
-                    "flow": first_c.get("flow") or "xtls-rprx-vision",
-                    "pbk": rs.get("publicKey") or "",
-                    "sid": sids[0] if sids else "",
-                    "sni": snames[0] if snames else "",
+                    "tls": True,
+                    "sni": sni,
                     "fp": "chrome",
-                    "network": stream.get("network") or "tcp",
+                    "alpn": "h2",
+                    "network": "xhttp",
+                    "path": xh.get("path") or "/",
+                    "host": xh.get("host") or sni,
+                    "mode": xh.get("mode") or "auto",
                 },
             })
     return nodes
+
+
+def pick_free_tcp_port(used_ports: set[int]) -> int:
+    for _ in range(60):
+        cand = 20000 + secrets.randbelow(25000)
+        if cand in used_ports:
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("0.0.0.0", cand))
+                return cand
+            except OSError:
+                continue
+    raise RuntimeError("未找到空闲 TCP 端口，请使用 --port 显式指定")
+
+
+def build_xhttp_reality_inbound(doc: dict, port: int = 0, path: str = "", tag: str = "VLESSReality-XHTTP") -> tuple[dict, dict]:
+    """克隆当前 Xray 配置中的 Reality 密钥对，幂等生成/更新一个 VLESS + Reality + XHTTP 入站。"""
+    new_doc = copy.deepcopy(doc)
+    inbounds = new_doc.setdefault("inbounds", [])
+    seed_ib = next(
+        (ib for ib in inbounds
+         if str(ib.get("protocol") or "").lower() == "vless"
+         and str(ib.get("streamSettings", {}).get("security") or "").lower() == "reality"),
+        None,
+    )
+    if not seed_ib:
+        raise RuntimeError("当前 Xray 配置中未找到现有的 VLESS+Reality 入站可供复用密钥对")
+
+    existing = next((ib for ib in inbounds if ib.get("tag") == tag), None)
+    used_ports = {int(ib["port"]) for ib in inbounds if str(ib.get("port") or "").isdigit()}
+    final_port = int(port) if port else (int(existing["port"]) if existing else pick_free_tcp_port(used_ports))
+    if not (1 <= final_port <= 65535):
+        raise ValueError(f"端口超出合法范围: {final_port}")
+
+    rs = copy.deepcopy(seed_ib["streamSettings"]["realitySettings"])
+    sni = (rs.get("serverNames") or [""])[0]
+    existing_path = (existing or {}).get("streamSettings", {}).get("xhttpSettings", {}).get("path", "")
+    final_path = path.strip() if path else (existing_path or f"/{secrets.token_hex(4)}-xhttp")
+    if not final_path.startswith("/"):
+        final_path = "/" + final_path
+
+    static_clients = [
+        c for c in (seed_ib.get("settings", {}).get("clients") or [])
+        if not str(c.get("email") or "").endswith("@corp.sub")
+    ]
+    seed_uuid = static_clients[0]["id"] if static_clients else "00000000-0000-4000-8000-000000000000"
+
+    # 注意: XHTTP 传输严禁配置 fallbacks 与 xtls-rprx-vision flow
+    xhttp_ib = {
+        "port": final_port,
+        "protocol": "vless",
+        "tag": tag,
+        "settings": {
+            "clients": [{"id": seed_uuid}],
+            "decryption": "none",
+        },
+        "streamSettings": {
+            "network": "xhttp",
+            "security": "reality",
+            "realitySettings": rs,
+            "xhttpSettings": {
+                "path": final_path,
+                "host": sni,
+                "mode": "auto",
+            },
+        },
+        "sniffing": {
+            "enabled": True,
+            "destOverride": ["http", "tls", "quic"],
+        },
+    }
+    if existing:
+        idx = inbounds.index(existing)
+        inbounds[idx] = xhttp_ib
+    else:
+        insert_at = next((i for i, ib in enumerate(inbounds) if ib.get("tag") == "sm-api-in"), len(inbounds))
+        inbounds.insert(insert_at, xhttp_ib)
+
+    return new_doc, {"tag": tag, "port": final_port, "path": final_path, "sni": sni}
 
 
 # =====================================================================
@@ -941,6 +1112,22 @@ class AgentController:
             raise
         return summary
 
+    def add_xhttp_inbound(self, port: int = 0, path: str = "", tag: str = "VLESSReality-XHTTP") -> dict:
+        cfg_path, raw_bytes, live_doc = self.load_live_doc()
+        self.ensure_original_backup(raw_bytes, live_doc)
+        cand_doc, meta = build_xhttp_reality_inbound(live_doc, port=port, path=path, tag=tag)
+        validate_xray_candidate(self.cfg["XRAY_BIN"], cand_doc)
+        atomic_write_preserve(cfg_path, (json.dumps(cand_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+        st = subprocess.run(["systemctl", "is-active", self.cfg["XRAY_SERVICE"]], capture_output=True, text=True).stdout.strip()
+        if st == "active":
+            restart_xray_checked(self.cfg["XRAY_SERVICE"])
+        print(f"✓ 已在 {self.cfg['XRAY_SERVICE']} 启用 VLESS+Reality+XHTTP 入站: 端口={meta['port']}, path={meta['path']}, sni={meta['sni']}")
+        print(f"  ⚠ 请确认云厂商安全组与本机防火墙已放行 TCP {meta['port']} 端口")
+        if self.cfg["SUB_API"] and "example.com" not in self.cfg["SUB_API"]:
+            self.push_nodes()
+            self.sync_once(dry_run=False)
+        return meta
+
     def rollback(self):
         if UNIT_PATH.exists():
             subprocess.run(["systemctl", "disable", "--now", SERVICE_NAME], capture_output=True)
@@ -1113,6 +1300,10 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("init", "check", "push-nodes", "sync", "daemon", "install", "status", "rollback", "selftest", "update-geo"):
         sub.add_parser(name)
+    px = sub.add_parser("add-xhttp")
+    px.add_argument("--port", type=int, default=0, help="指定监听端口 (默认自动挑选空闲端口)")
+    px.add_argument("--path", type=str, default="", help="自定义 XHTTP 路径 (默认随机生成)")
+    px.add_argument("--tag", type=str, default="VLESSReality-XHTTP", help="入站 Tag")
     args = p.parse_args()
 
     if args.cmd == "selftest":
@@ -1172,6 +1363,8 @@ def main():
             ctrl.rollback()
         elif args.cmd == "update-geo":
             update_xray_geo_assets(cfg["XRAY_BIN"], cfg["XRAY_SERVICE"])
+        elif args.cmd == "add-xhttp":
+            ctrl.add_xhttp_inbound(port=args.port, path=args.path, tag=args.tag)
         elif args.cmd == "daemon":
             asyncio.run(run_daemon(ctrl))
 

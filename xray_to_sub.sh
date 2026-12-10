@@ -227,23 +227,31 @@ REALITY_JSON=$(jq -c --arg server "$SERVER_ADDR" --arg region "$NODE_REGION" --a
   ]
   | to_entries
   | map(
-      .key as $i | .value as $v
+      .key as $i | .value as $v | (($v.streamSettings.network // "tcp") | ascii_downcase) as $net
     | {
-        source_key: ("reality:" + ($v.tag // ($v.port|tostring))),
-        name: ($nodename + "-Reality" + (if $i > 0 then ($i+1|tostring) else "" end)),
+        source_key: ((if $net == "xhttp" then "reality-xhttp:" else "reality:" end) + ($v.tag // ($v.port|tostring))),
+        name: ($nodename + (if $net == "xhttp" then "-Reality-XHTTP" else "-Reality" end) + (if $i > 0 then ($i+1|tostring) else "" end)),
         type: "reality",
         server: $server,
         port: $v.port,
         region: $region,
-        params: {
-          uuid: $v.settings.clients[0].id,
-          flow: ($v.settings.clients[0].flow // "xtls-rprx-vision"),
-          pbk: $v.streamSettings.realitySettings.publicKey,
-          sid: ($v.streamSettings.realitySettings.shortIds[0] // ""),
-          sni: (if $sni_override != "" then $sni_override else ($v.streamSettings.realitySettings.serverNames[0] // "") end),
-          fp: "chrome",
-          network: ($v.streamSettings.network // "tcp")
-        }
+        params: (
+          {
+            uuid: $v.settings.clients[0].id,
+            pbk: $v.streamSettings.realitySettings.publicKey,
+            sid: ($v.streamSettings.realitySettings.shortIds[0] // ""),
+            sni: (if $sni_override != "" then $sni_override else ($v.streamSettings.realitySettings.serverNames[0] // "") end),
+            fp: "chrome",
+            network: $net
+          }
+          + (if $net == "xhttp" then {
+              path: ($v.streamSettings.xhttpSettings.path // "/"),
+              host: ($v.streamSettings.xhttpSettings.host // ""),
+              mode: ($v.streamSettings.xhttpSettings.mode // "auto")
+            } else {
+              flow: ($v.settings.clients[0].flow // "xtls-rprx-vision")
+            } end)
+        )
       }
   )
 ' "$XRAY_CONFIG")

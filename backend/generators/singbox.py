@@ -91,6 +91,11 @@ def node_to_outbound(n, counter=None):
                 "insecure": bool(p.get("insecure", False)),
             },
         }
+        mport = str(p.get("mport") or "").strip()
+        if mport and ("-" in mport or ":" in mport):
+            ob.pop("server_port", None)
+            ob["server_ports"] = [mport.replace("-", ":")]
+            ob["hop_interval"] = f"{int(p.get('hop_interval') or 60)}s"
         if p.get("obfs"):
             ob["obfs"] = {"type": p["obfs"], "password": p.get("obfs_pass", "")}
         return ob

@@ -764,6 +764,89 @@ class BackendTests(unittest.TestCase):
         self.assertIn('"packet_encoding": "xudp"', self.client.get(f'/sub/{tok_c}/singbox.json').data.decode())
 
 
+
+    def test_p13_xhttp_transport_agent_add_and_hy2_port_hopping(self):
+        sys.path.insert(0, str(ROOT))
+        import yaml as _yaml
+        import sub_agent
+        from generators import uri_parser, node_validator
+
+        # 1. sub_agent 一键生成 VLESS+Reality+XHTTP 入站、提取节点与多用户无 flow 注入测试
+        sjc_doc = {
+            'inbounds': [{
+                'port': 28513, 'protocol': 'vless', 'tag': 'VLESSReality',
+                'settings': {'clients': [{'id': 'static-u1', 'flow': 'xtls-rprx-vision'}], 'decryption': 'none',
+                             'fallbacks': [{'dest': '38326', 'xver': 1}]},
+                'streamSettings': {'network': 'tcp', 'security': 'reality',
+                                   'realitySettings': {'publicKey': 'b'*43, 'privateKey': 'p'*43,
+                                                       'serverNames': ['gateway.icloud.com'], 'shortIds': ['']}},
+            }],
+            'outbounds': [{'tag': 'direct', 'protocol': 'freedom', 'settings': {}}],
+            'routing': {'rules': []},
+        }
+        doc_xh, meta = sub_agent.build_xhttp_reality_inbound(sjc_doc, port=28615, path='/tff-xhttp')
+        self.assertEqual((meta['port'], meta['path']), (28615, '/tff-xhttp'))
+        xh_ib = next(ib for ib in doc_xh['inbounds'] if ib['tag'] == 'VLESSReality-XHTTP')
+        self.assertNotIn('fallbacks', xh_ib['settings'])
+
+        users = [{'token_id': 21, 'email': 'u21@corp.sub', 'uuid': 'emp-uuid-21', 'password': 'pw', 'throttled': False, 'throttle_rate': '2mbps'}]
+        transformed = sub_agent.transform_xray_config(doc_xh, users, {'block_bt': True})
+        tcp_clients = transformed['inbounds'][0]['settings']['clients']
+        xh_clients = transformed['inbounds'][1]['settings']['clients']
+        self.assertEqual(tcp_clients[1].get('flow'), 'xtls-rprx-vision')
+        self.assertNotIn('flow', xh_clients[1])
+
+        extracted = sub_agent.extract_corp_nodes(doc_xh, '198.51.100.20', 'tff-sjc-1', 'us')
+        self.assertEqual(len(extracted), 2)
+        for n in extracted:
+            models.create_node(n)
+
+        # 再加一个 VLESS+XHTTP+TLS (CDN 保底节点) 与一个带 UDP 端口跳跃的 Hysteria2 节点
+        cdn_uri = 'vless://11111111-2222-3333-4444-555555555555@cdn.example.com:443?encryption=none&security=tls&type=xhttp&sni=origin.example.com&host=origin.example.com&fp=chrome&alpn=h2&path=%2Fcdn-xhttp&mode=packet-up#US-CDN-Backup'
+        parsed_cdn, errs = uri_parser.parse_text(cdn_uri)
+        self.assertEqual(errs, [])
+        parsed_cdn[0].update(region='us', pool='corp', multi_user=True)
+        models.create_node(parsed_cdn[0])
+
+        models.create_node(dict(
+            name='tff-us-hy2', type='hysteria2', server='198.51.100.20', port=30000,
+            region='us', pool='corp', multi_user=True,
+            params=dict(password='hy2pw', sni='us.example.com', insecure=False, mport='30000-31000', hop_interval=45),
+        ))
+
+        tok = models.create_token(label='陈工', pool='corp')
+
+        # 2. Clash Verge (Mihomo) 应拿到全部 4 个节点 (含 2 个 XHTTP + Hy2 端口跳跃)，且结构校验 0 报错
+        clash_txt = self.client.get(f'/sub/{tok}/clash.yaml').data.decode()
+        self.assertEqual(node_validator.check_clash_config(clash_txt), [])
+        clash_cfg = _yaml.safe_load(clash_txt)
+        self.assertEqual(len(clash_cfg['proxies']), 4)
+        xh_proxies = [p for p in clash_cfg['proxies'] if p.get('network') == 'xhttp']
+        self.assertEqual(len(xh_proxies), 2)
+        self.assertTrue(all('flow' not in p and 'xhttp-opts' in p for p in xh_proxies))
+        hy2_proxy = next(p for p in clash_cfg['proxies'] if p['type'] == 'hysteria2')
+        self.assertEqual((hy2_proxy['ports'], hy2_proxy['hop-interval']), ('30000-31000', 45))
+
+        # 3. 小火箭与 v2rayN 应包含 type=xhttp 链接与 mport=30000-31000
+        import base64 as _b64
+        sr_nodes = _b64.b64decode(self.client.get(f'/sub/{tok}/nodes.txt').data).decode()
+        self.assertIn('type=xhttp', sr_nodes)
+        self.assertIn('mode=packet-up', sr_nodes)
+        self.assertIn('mport=30000-31000', sr_nodes)
+
+        # 4. sing-box / Stash / Loon / 圈X 必须自动过滤掉 XHTTP 节点防导入报错，且 sing-box 正确渲染 server_ports
+        sb_cfg = json.loads(self.client.get(f'/sub/{tok}/singbox.json').data.decode())
+        self.assertNotIn('xhttp', json.dumps(sb_cfg))
+        sb_hy2 = next(o for o in sb_cfg['outbounds'] if o['type'] == 'hysteria2')
+        self.assertEqual(sb_hy2['server_ports'], ['30000:31000'])
+        self.assertEqual(sb_hy2['hop_interval'], '45s')
+        self.assertNotIn('server_port', sb_hy2)
+
+        for legacy_ext in ('stash.yaml', 'loon.lcf', 'quanx.conf'):
+            body = self.client.get(f'/sub/{tok}/{legacy_ext}').data.decode()
+            self.assertNotIn('xhttp', body.lower(), legacy_ext)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

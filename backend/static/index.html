@@ -1175,7 +1175,7 @@
                   <span v-if="n.source_active===0" class="badge warn" style="margin-left:6px" title="来源快照中已不存在，订阅不输出">来源停用</span>
                   <span v-if="n.note" class="muted" style="display:block;font-size:11.5px;font-weight:400;margin-top:2px">📝 {{n.note}}</span>
                 </td>
-                <td data-label="协议类型"><span class="tag" :class="n.type">{{n.type}}</span></td>
+                <td data-label="协议类型"><span class="tag" :class="n.type">{{n.type}}</span><span v-if="n.params&&n.params.network==='xhttp'" class="tag tuic" style="margin-left:4px">xhttp</span><span v-if="n.params&&n.params.mport" class="badge" style="margin-left:4px" :title="'UDP端口跳跃 '+n.params.mport">跳跃</span></td>
                 <td data-label="连接地址" class="mono muted">{{n.server}}</td>
                 <td data-label="服务端口" class="mono">{{n.port}}</td>
                 <td class="cell-ops">
@@ -1312,7 +1312,7 @@
         <div><label>备注说明</label><input v-model="nodeForm.note" placeholder="如：主力美西 / 6月底续费"></div>
         <div><label>排序权重 (越小越靠前, 默认 0)</label><input class="mono" v-model.number="nodeForm.sort_order" type="number" step="1" placeholder="0"></div>
       </div>
-      <label>协议参数 (JSON)</label>
+      <div class="between" style="margin-top:10px;margin-bottom:5px;flex-wrap:wrap"><label style="margin:0">协议参数 (JSON)</label><div class="row" v-if="nodeForm.type==='reality'" style="gap:5px"><button type="button" class="sm" style="height:24px;font-size:11px" @click="applyParamPreset('reality')">TCP Vision 模板</button><button type="button" class="sm soft" style="height:24px;font-size:11px" @click="applyParamPreset('reality_xhttp')">⚡ Reality+XHTTP 模板</button></div><div class="row" v-else-if="nodeForm.type==='vless'" style="gap:5px"><button type="button" class="sm" style="height:24px;font-size:11px" @click="applyParamPreset('vless')">WS+TLS 模板</button><button type="button" class="sm soft" style="height:24px;font-size:11px" @click="applyParamPreset('vless_xhttp')">☁️ XHTTP+TLS/CDN 保底模板</button></div><div class="row" v-else-if="nodeForm.type==='hysteria2'" style="gap:5px"><button type="button" class="sm" style="height:24px;font-size:11px" @click="applyParamPreset('hysteria2')">单端口模板</button><button type="button" class="sm soft" style="height:24px;font-size:11px" @click="applyParamPreset('hy2_hop')">🦘 端口跳跃模板</button></div></div>
       <textarea v-model="nodeParamsStr" rows="6" spellcheck="false"></textarea>
       <div class="muted mono" style="font-size:11px;margin-top:5px;word-break:break-all">{{paramsHint}}</div>
       <div v-if="nodeErr" style="color:var(--danger);margin-top:8px;font-size:12.5px">{{nodeErr}}</div>
@@ -2035,7 +2035,10 @@ createApp({
         {t:'clash-nodes',      name:'Clash 纯节点',  clients:'最小化节点配置',       cat:'node', qr:true},
       ],
       paramsTemplates:{
-        reality:'{"uuid":"","flow":"xtls-rprx-vision","pbk":"","sid":"","sni":"","fp":"chrome","network":"tcp"}',
+        reality:'{"uuid":"","flow":"xtls-rprx-vision","pbk":"","sid":"","sni":"gateway.icloud.com","fp":"chrome","network":"tcp"}',
+        reality_xhttp:'{"uuid":"","pbk":"","sid":"","sni":"gateway.icloud.com","fp":"chrome","network":"xhttp","path":"/xhttp","host":"gateway.icloud.com","mode":"auto"}',
+        vless_xhttp:'{"uuid":"","network":"xhttp","path":"/xhttp","host":"","tls":true,"sni":"","alpn":"h2","fp":"chrome","mode":"auto"}',
+        hy2_hop:'{"password":"","sni":"www.bing.com","insecure":true,"mport":"30000-31000","hop_interval":60}',
         hysteria2:'{"password":"","sni":"www.bing.com","insecure":true}',
         tuic:'{"uuid":"","password":"","sni":"www.bing.com","alpn":"h3","congestion":"bbr","insecure":true}',
         vmess:'{"uuid":"","alterId":0,"network":"ws","path":"/","host":"","tls":true,"sni":""}',
@@ -2261,6 +2264,9 @@ createApp({
     async loadTokens(){ this.tokens=await this.api('/api/admin/tokens'); },
     async loadPushToken(){ try{ this.pushToken=(await this.api('/api/push-token')).push_token; }catch(e){} },
 
+    applyParamPreset(key){
+      if(this.paramsTemplates[key]) this.nodeParamsStr = JSON.stringify(JSON.parse(this.paramsTemplates[key]), null, 2);
+    },
     openNode(n){
       this.nodeErr='';
       if(n){ this.nodeForm={...n}; this.nodeParamsStr=JSON.stringify(n.params,null,2); }

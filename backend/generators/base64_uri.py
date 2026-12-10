@@ -27,6 +27,7 @@ def _tag(node):
 
 def reality_uri(n):
     p = n["params"]
+    net = "xhttp" if p.get("network") in ("xhttp", "splithttp") else p.get("network", "tcp")
     q = {
         "encryption": "none",
         "security": "reality",
@@ -34,37 +35,62 @@ def reality_uri(n):
         "fp": p.get("fp", "chrome"),
         "pbk": p.get("pbk", ""),
         "sid": p.get("sid", ""),
-        "type": p.get("network", "tcp"),
-        "headerType": "none",
+        "type": net,
     }
-    if p.get("network", "tcp") == "tcp":
+    if p.get("pqv"):
+        q["pqv"] = p["pqv"]
+    if net == "tcp":
+        q["headerType"] = "none"
         q["spx"] = p.get("spx", "/")
-    if p.get("flow"):
-        q["flow"] = p["flow"]
-    if p.get("network") == "grpc":
+        if p.get("flow"):
+            q["flow"] = p["flow"]
+    elif net == "grpc":
+        q["headerType"] = "none"
         q["serviceName"] = p.get("serviceName", "grpc")
         q["mode"] = p.get("mode", "multi")
+    elif net == "xhttp":
+        q["path"] = p.get("path", "/")
+        if p.get("host"):
+            q["host"] = p["host"]
+        if p.get("mode"):
+            q["mode"] = p["mode"]
     qs = urlencode({k: v for k, v in q.items() if v != ""})
     return f"vless://{p['uuid']}@{fmt_host(n['server'])}:{n['port']}?{qs}#{quote(_tag(n))}"
 
 
 def vless_uri(n):
-    """普通 VLESS (非 reality, 走 tls/ws 等)"""
+    """普通 VLESS (支持 tcp / ws / grpc / xhttp+TLS+CDN)"""
     p = n["params"]
+    net = "xhttp" if p.get("network") in ("xhttp", "splithttp") else p.get("network", "tcp")
     q = {
         "encryption": "none",
-        "type": p.get("network", "tcp"),
+        "type": net,
         "security": "tls" if p.get("tls") else "none",
-        "headerType": "none",
     }
+    if net != "xhttp":
+        q["headerType"] = "none"
     if p.get("tls"):
         if p.get("sni"):
             q["sni"] = p["sni"]
-    if p.get("network") == "ws":
+        if p.get("fp") or net == "xhttp":
+            q["fp"] = p.get("fp", "chrome")
+        if p.get("alpn"):
+            q["alpn"] = ",".join(p["alpn"]) if isinstance(p["alpn"], list) else str(p["alpn"])
+        elif net == "xhttp":
+            q["alpn"] = "h2"
+    if net == "ws":
         q["path"] = p.get("path", "/")
         if p.get("host"):
             q["host"] = p["host"]
-    if p.get("flow"):
+    elif net == "grpc":
+        q["serviceName"] = p.get("serviceName", "grpc")
+    elif net == "xhttp":
+        q["path"] = p.get("path", "/")
+        if p.get("host"):
+            q["host"] = p["host"]
+        if p.get("mode"):
+            q["mode"] = p["mode"]
+    if net == "tcp" and p.get("flow"):
         q["flow"] = p["flow"]
     qs = urlencode({k: v for k, v in q.items() if v != ""})
     return f"vless://{p['uuid']}@{fmt_host(n['server'])}:{n['port']}?{qs}#{quote(_tag(n))}"
@@ -73,6 +99,8 @@ def vless_uri(n):
 def hysteria2_uri(n):
     p = n["params"]
     q = {}
+    if p.get("mport"):
+        q["mport"] = str(p["mport"]).strip().replace(":", "-")
     if p.get("sni"):
         q["sni"] = p["sni"]
     if p.get("insecure"):

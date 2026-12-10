@@ -53,7 +53,7 @@ def _q1(qs, key, default=""):
 
 
 def parse_vless(uri):
-    """vless:// (含 reality 和普通 tls)"""
+    """vless:// (含 reality、xhttp 与普通 tls)"""
     name = _name_from_fragment(uri)
     body = uri.split("#", 1)[0]
     p = urlparse(body)
@@ -62,12 +62,14 @@ def parse_vless(uri):
     server = p.hostname
     port = p.port
     security = _q1(qs, "security")
+    raw_net = _q1(qs, "type", "tcp").lower()
+    net = "xhttp" if raw_net in ("xhttp", "splithttp") else raw_net
     params = {
         "uuid": uuid,
-        "network": _q1(qs, "type", "tcp"),
+        "network": net,
     }
     flow = _q1(qs, "flow")
-    if flow:
+    if flow and net == "tcp":
         params["flow"] = flow
     sni = _q1(qs, "sni") or _q1(qs, "peer")
     if sni:
@@ -81,15 +83,24 @@ def parse_vless(uri):
         params["sid"] = _q1(qs, "sid")
         if not params.get("fp"):
             params["fp"] = "chrome"
-        # spx (spiderX, tcp 网络时的路径)
+        pqv = _q1(qs, "pqv")
+        if pqv:
+            params["pqv"] = pqv
         spx = _q1(qs, "spx")
-        if spx:
+        if spx and net == "tcp":
             params["spx"] = spx
-        # grpc 网络: serviceName / mode
-        if params["network"] == "grpc":
+        if net == "grpc":
             sn = _q1(qs, "serviceName")
             if sn:
                 params["serviceName"] = sn
+            mode = _q1(qs, "mode")
+            if mode:
+                params["mode"] = mode
+        elif net == "xhttp":
+            params["path"] = _q1(qs, "path", "/")
+            host = _q1(qs, "host")
+            if host:
+                params["host"] = host
             mode = _q1(qs, "mode")
             if mode:
                 params["mode"] = mode
@@ -98,19 +109,26 @@ def parse_vless(uri):
         ntype = "vless"
         if security == "tls":
             params["tls"] = True
-            # alpn (部分分享链接带)
             alpn = _q1(qs, "alpn")
             if alpn:
                 params["alpn"] = alpn
-        if params["network"] == "ws":
+        if net == "ws":
             params["path"] = _q1(qs, "path", "/")
             host = _q1(qs, "host")
             if host:
                 params["host"] = host
-        elif params["network"] == "grpc":
+        elif net == "grpc":
             sn = _q1(qs, "serviceName")
             if sn:
                 params["serviceName"] = sn
+        elif net == "xhttp":
+            params["path"] = _q1(qs, "path", "/")
+            host = _q1(qs, "host")
+            if host:
+                params["host"] = host
+            mode = _q1(qs, "mode")
+            if mode:
+                params["mode"] = mode
     return {"type": ntype, "server": server, "port": port, "params": params,
             "name": name, "region": guess_region(name)}
 
@@ -126,6 +144,9 @@ def parse_hysteria2(uri):
         params["sni"] = sni
     if _q1(qs, "insecure") in ("1", "true"):
         params["insecure"] = True
+    mport = _q1(qs, "mport") or _q1(qs, "ports")
+    if mport:
+        params["mport"] = mport.strip().replace(":", "-")
     obfs = _q1(qs, "obfs")
     if obfs:
         params["obfs"] = obfs

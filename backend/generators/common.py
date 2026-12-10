@@ -60,14 +60,22 @@ TYPE_TO_CAP = {
 }
 
 
+# 仅原生支持 Xray XHTTP (SplitHTTP) 传输层的客户端目标
+XHTTP_CAPABLE_TARGETS = {"clash", "v2ray", "shadowrocket", "shadowrocket-conf"}
+
+
 def filter_nodes_for_client(nodes, target):
-    """剔除目标客户端不支持的协议节点"""
+    """剔除目标客户端不支持的协议或传输层 (如 xhttp 自动对 sing-box/圈X/Loon/Stash 隐藏防导入崩溃)"""
     supported = CLIENT_SUPPORT.get(target, set())
     out = []
     for n in nodes:
         cap = TYPE_TO_CAP.get(n["type"], n["type"])
-        if cap in supported:
-            out.append(n)
+        if cap not in supported:
+            continue
+        net = str((n.get("params") or {}).get("network") or "tcp").lower()
+        if net in ("xhttp", "splithttp") and target not in XHTTP_CAPABLE_TARGETS:
+            continue
+        out.append(n)
     return out
 
 
@@ -155,6 +163,8 @@ def node_display_name(node, region_proto_count=None):
         return node["name"]
     region = region_label(node.get("region", "other"))
     proto = proto_label(node.get("type", "other"))
+    if str((node.get("params") or {}).get("network") or "").lower() in ("xhttp", "splithttp"):
+        proto = f"{proto}-XHTTP"
     isp = (node.get("isp") or "").strip()
     if isp:
         base = f"{region}-{isp}-{proto}"

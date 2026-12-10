@@ -1,4 +1,53 @@
 #!/usr/bin/env bash
+
+# ---------- Hysteria2 UDP 端口跳跃管理: bash reality.sh --hy2-hop [30000-31000|off] [target_port] ----------
+if [[ "${1:-}" == "--hy2-hop" ]]; then
+  HOP_ARG="${2:-}"
+  HOP_TARGET="${3:-${HY2_PORT:-}}"
+  SCRIPT_DIR_HOP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  [[ -f "${SCRIPT_DIR_HOP}/.node-env" ]] && source "${SCRIPT_DIR_HOP}/.node-env"
+  HOP_TARGET="${3:-${HOP_TARGET:-${HY2_PORT:-}}}"
+  if [[ -z "$HOP_TARGET" && -f /etc/sing-box/config.json ]] && command -v jq >/dev/null 2>&1; then
+    HOP_TARGET=$(jq -r '[.inbounds[]? | select(.type=="hysteria2") | .listen_port][0] // empty' /etc/sing-box/config.json 2>/dev/null || true)
+  fi
+  HOP_CONF="/etc/nftables/singbox_hop.conf"
+  if [[ "$HOP_ARG" == "off" ]]; then
+    nft delete table inet singbox_hop 2>/dev/null || true
+    rm -f "$HOP_CONF"
+    sed -i '\|singbox_hop.conf|d' /etc/nftables.conf 2>/dev/null || true
+    [[ -f "${SCRIPT_DIR_HOP}/.node-env" ]] && sed -i '/^HY2_MPORT=/d' "${SCRIPT_DIR_HOP}/.node-env"
+    echo "✓ 已关闭并清理 Hysteria2 UDP 端口跳跃"
+    exit 0
+  fi
+  if [[ ! "$HOP_ARG" =~ ^([0-9]{4,5})-([0-9]{4,5})$ ]]; then
+    echo "用法: bash reality.sh --hy2-hop 30000-31000 [hy2真实端口] | off" >&2
+    exit 1
+  fi
+  H_START="${BASH_REMATCH[1]}"; H_END="${BASH_REMATCH[2]}"
+  if (( 10#$H_START < 1024 || 10#$H_START >= 10#$H_END || 10#$H_END > 65535 )) || [[ ! "$HOP_TARGET" =~ ^[0-9]+$ ]]; then
+    echo "错误: 端口范围不合法或未能识别本机 Hysteria2 监听端口 (可作为第3参数传入)" >&2
+    exit 1
+  fi
+  mkdir -p /etc/nftables
+  cat > "${HOP_CONF}.tmp" <<NFTEOF
+table inet singbox_hop {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+        fib daddr type local udp dport ${H_START}-${H_END} counter redirect to :${HOP_TARGET} comment "sub-manager-hy2-hop"
+    }
+}
+NFTEOF
+  nft -c -f "${HOP_CONF}.tmp" && mv -f "${HOP_CONF}.tmp" "$HOP_CONF" || { rm -f "${HOP_CONF}.tmp"; exit 1; }
+  nft delete table inet singbox_hop 2>/dev/null || true
+  nft -f "$HOP_CONF"
+  grep -q 'singbox_hop.conf' /etc/nftables.conf 2>/dev/null || echo 'include "/etc/nftables/singbox_hop.conf"' >> /etc/nftables.conf
+  if [[ -f "${SCRIPT_DIR_HOP}/.node-env" ]]; then
+    sed -i '/^HY2_MPORT=/d' "${SCRIPT_DIR_HOP}/.node-env"
+    echo "HY2_MPORT="${H_START}-${H_END}"" >> "${SCRIPT_DIR_HOP}/.node-env"
+  fi
+  echo "✓ Hysteria2 UDP 端口跳跃已启用: ${H_START}-${H_END} -> :${HOP_TARGET} (记得在云安全组放行 UDP ${H_START}-${H_END})"
+  exit 0
+fi
 # =============================================================================
 #  reality.sh (sing-box 版) —— 多协议节点一键部署
 #  内核: sing-box (单核同时跑全部协议, 省内存, Hy2/TUIC 原生稳定)

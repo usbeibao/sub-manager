@@ -35,11 +35,12 @@ build_json() {
     nodes=$(jq --arg name "$NODE_NAME" --arg ip "$SERVER_IP" --arg region "$REGION" \
       --arg domain "${NODE_DOMAIN:-}" --arg sni "${CERT_DOMAIN:-www.bing.com}" \
       --argjson hp "${HY2_PORT:?缺 HY2_PORT}" --arg hw "${HY2_PASSWORD:?缺 HY2_PASSWORD}" \
+      --arg mport "${HY2_MPORT:-}" --argjson hopint "${HY2_HOP_INTERVAL:-60}" \
       --argjson tp "${TUIC_PORT:?缺 TUIC_PORT}" --arg tu "${TUIC_UUID:?缺 TUIC_UUID}" --arg tw "${TUIC_PASSWORD:?缺 TUIC_PASSWORD}" \
       --argjson sp "${SS_PORT:?缺 SS_PORT}" --arg sw "${SS_PASSWORD:?缺 SS_PASSWORD}" \
       --arg cert "${USE_REAL_CERT:-0}" '
       . + ([
-        {name:($name+"-Hy2"),source_key:"hy2",type:"hysteria2",port:$hp,params:{password:$hw,sni:$sni,insecure:($cert!="1")}},
+        {name:($name+"-Hy2"),source_key:"hy2",type:"hysteria2",port:$hp,params:({password:$hw,sni:$sni,insecure:($cert!="1")} + (if $mport!="" then {mport:$mport,hop_interval:$hopint} else {} end))},
         {name:($name+"-TUIC"),source_key:"tuic",type:"tuic",port:$tp,params:{uuid:$tu,password:$tw,sni:$sni,alpn:"h3",congestion:"bbr",insecure:($cert!="1")}},
         {name:($name+"-SS"),source_key:"ss",type:"shadowsocks",port:$sp,params:{method:"chacha20-ietf-poly1305",password:$sw}}
       ] | map(. + {server:$ip,region:$region} + (if $domain!="" then {domain:$domain,ip:$ip} else {} end)))' <<< "$nodes")

@@ -33,22 +33,50 @@ def node_to_clash(n, counter=None):
     base = {"name": name, "server": n["server"], "port": int(n["port"])}
 
     if t == "reality":
-        d = {**base, "type": "vless", "uuid": p["uuid"], "network": p.get("network", "tcp"),
+        net = "xhttp" if p.get("network") in ("xhttp", "splithttp") else p.get("network", "tcp")
+        ropts = {"public-key": p.get("pbk", ""), "short-id": p.get("sid", "")}
+        if p.get("pqv"):
+            ropts["support-x25519mlkem768"] = True
+        d = {**base, "type": "vless", "uuid": p["uuid"], "network": net,
              "tls": True, "udp": True, "packet-encoding": "xudp", "servername": p.get("sni", ""),
-             "reality-opts": {"public-key": p.get("pbk", ""), "short-id": p.get("sid", "")},
+             "reality-opts": ropts,
              "client-fingerprint": p.get("fp", "chrome")}
-        if p.get("flow"):
+        if net == "tcp" and p.get("flow"):
             d["flow"] = p["flow"]
-        if p.get("network") == "grpc":
+        if net == "grpc":
             d["grpc-opts"] = {"grpc-service-name": p.get("serviceName", "grpc")}
+        elif net == "xhttp":
+            alpn = p.get("alpn")
+            d["alpn"] = alpn if isinstance(alpn, list) else ([str(alpn)] if alpn else ["h2"])
+            xopts = {"path": p.get("path", "/")}
+            if p.get("host"):
+                xopts["host"] = p["host"]
+            if p.get("mode"):
+                xopts["mode"] = p["mode"]
+            d["xhttp-opts"] = xopts
         return d
     if t == "vless":
-        d = {**base, "type": "vless", "uuid": p["uuid"], "network": p.get("network", "tcp"), "udp": True, "packet-encoding": "xudp"}
+        net = "xhttp" if p.get("network") in ("xhttp", "splithttp") else p.get("network", "tcp")
+        d = {**base, "type": "vless", "uuid": p["uuid"], "network": net, "udp": True, "packet-encoding": "xudp"}
         if p.get("tls"):
-            d["tls"] = True; d["servername"] = p.get("sni", "")
-        if p.get("network") == "ws":
+            d["tls"] = True
+            d["servername"] = p.get("sni", "")
+            d["client-fingerprint"] = p.get("fp", "chrome")
+        if net == "ws":
             d["ws-opts"] = {"path": p.get("path", "/"), "headers": {"Host": p.get("host", "")}}
-        if p.get("flow"):
+        elif net == "grpc":
+            d["grpc-opts"] = {"grpc-service-name": p.get("serviceName", "grpc")}
+        elif net == "xhttp":
+            if p.get("tls"):
+                alpn = p.get("alpn")
+                d["alpn"] = alpn if isinstance(alpn, list) else ([str(alpn)] if alpn else ["h2"])
+            xopts = {"path": p.get("path", "/")}
+            if p.get("host"):
+                xopts["host"] = p["host"]
+            if p.get("mode"):
+                xopts["mode"] = p["mode"]
+            d["xhttp-opts"] = xopts
+        if net == "tcp" and p.get("flow"):
             d["flow"] = p["flow"]
         return d
     if t == "vmess":
@@ -70,6 +98,10 @@ def node_to_clash(n, counter=None):
     if t in ("hysteria2", "hy2"):
         d = {**base, "type": "hysteria2", "password": p.get("password", ""),
              "sni": p.get("sni", ""), "skip-cert-verify": bool(p.get("insecure", False))}
+        mport = str(p.get("mport") or "").strip()
+        if mport and ("-" in mport or ":" in mport):
+            d["ports"] = mport.replace(":", "-")
+            d["hop-interval"] = int(p.get("hop_interval") or 60)
         if p.get("obfs"):
             d["obfs"] = p["obfs"]; d["obfs-password"] = p.get("obfs_pass", "")
         return d
