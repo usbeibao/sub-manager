@@ -96,17 +96,17 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
 :root{{
   --bg:#090d16;--card:rgba(20,27,45,.78);--solid:#141b2d;--border:rgba(148,163,184,.16);
   --fg:#eef2ff;--muted:#8b9bb4;--accent:#10b981;--blue:#0ea5e9;--warn:#f59e0b;
-  --grad:linear-gradient(135deg,#10b981 0%,#059669 55%,#0ea5e9 100%);
+  --grad:linear-gradient(180deg,#0d9f6e 0%,#057a55 100%);
   --aurora:radial-gradient(75% 50% at 50% -8%,rgba(16,185,129,.20),rgba(14,165,233,.07) 55%,transparent 100%);
 }}
 :root[data-theme="light"]{{
-  --bg:#f4f7fb;--card:rgba(255,255,255,.88);--solid:#ffffff;--border:rgba(15,23,42,.11);
-  --fg:#0f172a;--muted:#64748b;--accent:#059669;--blue:#0284c7;--warn:#d97706;
+  --bg:#f6f8fb;--card:#ffffff;--solid:#ffffff;--border:#e2e8f0;--aurora:none;
+  --fg:#0f172a;--muted:#64748b;--accent:#059669;--blue:#2563eb;--warn:#d97706;
 }}
 @media(prefers-color-scheme:light){{
   :root:not([data-theme="dark"]):not([data-theme="light"]){{
-    --bg:#f4f7fb;--card:rgba(255,255,255,.88);--solid:#ffffff;--border:rgba(15,23,42,.11);
-    --fg:#0f172a;--muted:#64748b;--accent:#059669;--blue:#0284c7;--warn:#d97706;
+    --bg:#f6f8fb;--card:#ffffff;--solid:#ffffff;--border:#e2e8f0;--aurora:none;
+    --fg:#0f172a;--muted:#64748b;--accent:#059669;--blue:#2563eb;--warn:#d97706;
   }}
 }}
 *{{box-sizing:border-box;margin:0;padding:0}}
