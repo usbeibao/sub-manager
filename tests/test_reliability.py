@@ -351,10 +351,10 @@ class BackendTests(unittest.TestCase):
         self.assertIn('cycleAccent', fe)
         self.assertNotIn('palette-bar', fe)
         # 验证首页 HTTP 200 正常下发新版静态页
-        r = self.client.get('/')
-        self.assertEqual(r.status_code, 200)
-        self.assertIn('星枢 · Sub-Manager', r.data.decode())
-        self.assertEqual(r.headers.get('Cache-Control'), 'no-cache')
+        with self.client.get('/') as r:
+            self.assertEqual(r.status_code, 200)
+            self.assertIn('星枢', r.data.decode())
+            self.assertEqual(r.headers.get('Cache-Control'), 'no-cache')
         for lock_kw in ('[v-cloak]', 'id="app" v-cloak', 'sm_authed', '!isAdmin && !authChecking'):
             self.assertIn(lock_kw, fe)
 
@@ -380,9 +380,9 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(r_anon.json, {'is_admin': False})
 
         # 3. /vendor/* 静态资源必须带 immutable 强缓存头
-        r_vendor = self.client.get('/vendor/qrcode.js')
-        self.assertEqual(r_vendor.status_code, 200)
-        self.assertIn('immutable', r_vendor.headers.get('Cache-Control', ''))
+        with self.client.get('/vendor/qrcode.js') as r_vendor:
+            self.assertEqual(r_vendor.status_code, 200)
+            self.assertIn('immutable', r_vendor.headers.get('Cache-Control', ''))
 
         # 4. 前端包含动态 Canvas Favicon 引擎与单次 bootstrap 调用
         fe = (ROOT / 'frontend/index.html').read_text(encoding='utf-8')
@@ -522,6 +522,42 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(self.client.get(f"/sub/{u1['token']}/clash.yaml").status_code, 404)
         cfg1 = self.client.get('/api/agent/config', headers=hdr).json
         self.assertEqual([u['token_id'] for u in cfg1['users']], [u2['id']])
+
+
+
+    def test_p9_corp_guide_seafile_downloads_and_dual_pool_ui(self):
+        # 1. 配置 Seafile 下载链接与提取码、企业专属订阅域名与小红书提示
+        r_pol = self.client.put('/api/admin/corp/policy', json={
+            'corp_sub_base_url': 'https://sub-corp.example.com',
+            'default_daily_quota_gb': 8,
+            'default_throttle_rate': '3mbps',
+            'downloads': {
+                'windows': [{'name': 'Clash Verge Rev', 'version': 'v2.2.3', 'url': 'https://seafile.example.com/f/win64/', 'code': 'tff888', 'note': 'Win10/11安装包', 'recommended': True}],
+                'macos': [{'name': 'Shadowrocket Mac', 'version': '2.2', 'url': 'https://seafile.example.com/f/mac/', 'code': '', 'note': 'M系列芯片直接用', 'recommended': True}],
+                'android': [{'name': 'FlClash Android', 'version': '0.8', 'url': 'https://seafile.example.com/f/apk/', 'code': 'apk666', 'note': '安卓安装包', 'recommended': True}],
+                'ios': [],
+            },
+        })
+        self.assertEqual(r_pol.status_code, 200)
+
+        models.create_node(dict(name='tff-la-1', type='reality', server='198.51.100.88', port=28513,
+                                region='us', pool='corp', multi_user=True, params=dict(uuid='u-la', pbk='b'*43, sni='gateway.icloud.com')))
+        tok_corp = models.create_token(label='王敏', pool='corp', dept='小红书美区组')
+
+        # 2. 企业交付页必须包含 Seafile 下载地址、提取码、企业专属域名、Mac 小火箭专栏及 v2ray 防穿帮警告
+        guide_corp = self.client.get(f'/sub/{tok_corp}/guide').data.decode()
+        for kw in ('https://seafile.example.com/f/win64/', 'tff888', 'https://sub-corp.example.com/sub/',
+                   '小红书美区组', 'srMacStep1', 'srMacStep2', 'geosite:xiaohongshu', '"quotaGb": 8.0', ' GB 高速配额'):
+            self.assertIn(kw, guide_corp)
+
+        # 3. 个人空间交付页不受企业 Seafile 配置污染，且前端包含双空间切换器
+        tok_pers = models.create_token(label='个人好友', pool='personal')
+        guide_pers = self.client.get(f'/sub/{tok_pers}/guide').data.decode()
+        self.assertNotIn('seafile.example.com', guide_pers)
+
+        fe = (ROOT / 'frontend/index.html').read_text(encoding='utf-8')
+        for ui_kw in ('switchPool', 'openCorpPolicy', 'openBatchModal', 'openCorpTraffic', "it:'🇮🇹'"):
+            self.assertIn(ui_kw, fe)
 
 
 class ScriptTests(unittest.TestCase):

@@ -287,6 +287,33 @@
     flex-shrink: 0;
   }
 
+  /* 个人 / 企业双空间切换胶囊 */
+  .pool-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    gap: 3px;
+  }
+  .pool-btn {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .pool-btn:hover { transform: none; color: var(--fg); }
+  .pool-btn.active {
+    background: var(--accent-grad);
+    color: #fff;
+    box-shadow: 0 2px 10px var(--accent-soft);
+  }
+
   /* 单按钮循环主题色指示点 (对齐 search 交互) */
   .accent-dot {
     width: 10px;
@@ -921,12 +948,16 @@
           <div>
             <div class="brand-title">
               <span>星枢<span class="brand-en"> · Sub-Manager</span></span>
-              <span class="badge accent">v2.4</span>
+              <span class="badge accent">v3.0</span>
             </div>
-            <div class="brand-sub">自建节点集中编排与多客户端纯净订阅分发</div>
+            <div class="brand-sub">{{activePool==='corp' ? '企业办公多租户管控 · 一人一码与小红书多国分流' : '个人自建节点编排与多客户端纯净订阅分发'}}</div>
           </div>
         </div>
         <div class="row header-actions" style="flex-wrap:nowrap">
+          <div class="pool-switch" title="切换个人自用 / 企业办公隔离空间">
+            <button class="pool-btn" :class="{active:activePool==='personal'}" @click="switchPool('personal')">🏠 个人</button>
+            <button class="pool-btn" :class="{active:activePool==='corp'}" @click="switchPool('corp')">🏢 企业</button>
+          </div>
           <button class="sm" @click="cycleAccent" :title="'当前配色: '+accentName+' (点击切换)'">
             <span class="accent-dot"></span><span>{{accentShort}}</span>
           </button>
@@ -940,8 +971,11 @@
       <div class="nav-strip-wrap">
         <div class="nav-strip">
           <div class="nav-tools">
+            <button v-if="activePool==='corp'" class="sm primary" @click="openCorpPolicy">⚙️ 企业策略</button>
+            <button v-if="activePool==='corp'" class="sm soft" @click="openCorpTraffic">📊 流量排行</button>
+            <button v-if="activePool==='corp'" class="sm soft" @click="openBatchModal">📥 批量发卡</button>
             <button class="sm soft" @click="openPreview">🔮 订阅预览</button>
-            <button class="sm" @click="openTemplates">📐 订阅模板</button>
+            <button class="sm" @click="openTemplates">📐 {{activePool==='corp'?'企业模板':'订阅模板'}}</button>
             <button class="sm" @click="openSyncLogs">🕒 同步记录</button>
             <button class="sm" @click="showPush=true">🔑 部署密钥</button>
             <button class="sm" @click="showBackup=true">💾 数据备份</button>
@@ -956,22 +990,23 @@
       <!-- Bento 概览仪表盘 -->
       <div class="bento-grid">
         <div class="stat-card">
-          <div class="stat-label">在线启用节点</div>
-          <div class="stat-val">{{enabledNodesCount}} <span class="stat-sub">/ 共 {{nodes.length}} 个</span></div>
+          <div class="stat-label">{{activePool==='corp'?'企业办公节点':'个人启用节点'}}</div>
+          <div class="stat-val">{{enabledNodesCount}} <span class="stat-sub">/ 共 {{poolNodes.length}} 个</span></div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">覆盖国家 / 地区</div>
-          <div class="stat-val">{{allRegionCount}} <span class="stat-sub">个区域分组</span></div>
+          <div class="stat-label">{{activePool==='corp'?'今日全员流量':'覆盖国家 / 地区'}}</div>
+          <div class="stat-val" v-if="activePool==='corp'">{{fmtBytes(corpTodayTotalBytes)}} <span class="stat-sub">{{throttledTokensCount>0?(throttledTokensCount+'人限速中'):'配额运行正常'}}</span></div>
+          <div class="stat-val" v-else>{{allRegionCount}} <span class="stat-sub">个区域分组</span></div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">有效订阅令牌</div>
-          <div class="stat-val">{{activeTokensCount}} <span class="stat-sub">/ 共 {{tokens.length}} 枚</span></div>
+          <div class="stat-label">{{activePool==='corp'?'在职有效员工':'有效订阅令牌'}}</div>
+          <div class="stat-val">{{activeTokensCount}} <span class="stat-sub">/ 共 {{poolTokens.length}} 人</span></div>
         </div>
         <div class="stat-card">
           <div class="stat-label">风控与巡检状态</div>
           <div class="stat-val" :class="alertCount>0?'stat-warn':'stat-ok'">
             {{alertCount>0 ? (alertCount+' 项关注') : '全绿正常'}}
-            <span class="stat-sub">{{alertCount>0 ? '到期或IP超限' : '运行稳定'}}</span>
+            <span class="stat-sub">{{alertCount>0 ? '超额/到期/24h IP超限' : (activePool==='corp'?'物理隔离已启用':'运行稳定')}}</span>
           </div>
         </div>
       </div>
@@ -980,7 +1015,7 @@
       <section class="panel">
         <div class="panel-hd">
           <div class="row" style="flex:1;min-width:240px">
-            <h2>📡 节点矩阵 <span class="badge">{{filteredNodes.length}}<span v-if="searchQuery"> / {{nodes.length}}</span></span></h2>
+            <h2>📡 {{activePool==='corp'?'企业办公节点池':'个人节点矩阵'}} <span class="badge">{{filteredNodes.length}}<span v-if="searchQuery"> / {{poolNodes.length}}</span></span></h2>
             <div class="search-wrap">
               <span class="search-ico">🔍</span>
               <input ref="searchInput" type="text" v-model="searchQuery" placeholder="筛选名称 / 域名 / 协议 / 备注...">
@@ -1004,6 +1039,8 @@
             <option value="">改地区为...</option>
             <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
           </select>
+          <button v-if="activePool==='corp'" class="sm" :disabled="bulkBusy" @click="bulkSetMultiUser(true)">👥 设为一人一码</button>
+          <button class="sm" :disabled="bulkBusy" @click="bulkMovePool">{{activePool==='corp'?'↗ 移至个人池':'↗ 移至企业池'}}</button>
           <button class="sm danger" :disabled="bulkBusy" @click="bulkDelete">{{bulkBusy?'处理中...':'🗑 批量删除'}}</button>
           <button class="sm" @click="selectedNodes=[]">取消选择</button>
         </div>
@@ -1076,6 +1113,7 @@
                     :title="(n._alive!=null) ? (n._alive ? ('可达 '+(n._latency||'?')+'ms') : '端口不可达') : (n._alive===null?'UDP 协议未做 TCP 探测':(n.source_active===0?'来源已停用':(n.enabled?'已启用':'已禁用')))"></span>
                   <span v-if="n._alive!==undefined && n._latency!==null && n._latency!==undefined" class="badge accent" style="margin-right:4px">{{n._latency}}ms</span>
                   <span>{{n.name}}</span>
+                  <span v-if="n.multi_user" class="badge accent" style="margin-left:6px" title="已由 sub-agent 接管一人一专属UUID">一人一码</span>
                   <span v-if="!n.enabled" class="badge" style="margin-left:6px">已禁用</span>
                   <span v-if="n.source_active===0" class="badge warn" style="margin-left:6px" title="来源快照中已不存在，订阅不输出">来源停用</span>
                   <span v-if="n.note" class="muted" style="display:block;font-size:11.5px;font-weight:400;margin-top:2px">📝 {{n.note}}</span>
@@ -1098,40 +1136,60 @@
       <!-- 订阅令牌面板 -->
       <section class="panel">
         <div class="panel-hd">
-          <h2>🎟 订阅令牌 <span class="badge">{{tokens.length}}</span></h2>
-          <button class="primary sm" @click="openToken()">+ 新建令牌</button>
+          <div class="row" style="flex:1;min-width:240px">
+            <h2>🎟 {{activePool==='corp'?'企业员工账号':'订阅令牌'}} <span class="badge">{{filteredTokens.length}}<span v-if="tokSearch"> / {{poolTokens.length}}</span></span></h2>
+            <div class="search-wrap" v-if="poolTokens.length > 5 || tokSearch">
+              <span class="search-ico">🔍</span>
+              <input type="text" v-model="tokSearch" :placeholder="activePool==='corp'?'搜索员工姓名 / 部门 / UUID...':'搜索令牌备注...'">
+              <button v-if="tokSearch" class="search-clear" @click="tokSearch=''">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <button v-if="activePool==='corp'" class="sm" @click="openBatchModal">📥 批量导入名单</button>
+            <button v-if="activePool==='corp'" class="sm" @click="exportCorpCsv">📤 导出交付表 CSV</button>
+            <button class="primary sm" @click="openToken()">+ {{activePool==='corp'?'新增员工':'新建令牌'}}</button>
+          </div>
         </div>
         <table class="token-table">
           <colgroup><col><col><col><col><col></colgroup>
           <thead>
             <tr>
               <th></th>
-              <th>备注 / 权限范围</th>
-              <th>朋友交付与订阅入口</th>
-              <th>访问统计</th>
+              <th>{{activePool==='corp'?'员工姓名 / 部门 / 策略':'备注 / 权限范围'}}</th>
+              <th>{{activePool==='corp'?'员工专属交付入口':'朋友交付与订阅入口'}}</th>
+              <th>{{activePool==='corp'?'今日流量 / 24h设备':'访问统计'}}</th>
               <th style="text-align:right">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="t in tokens" :key="t.id" class="tok-item">
+            <tr v-for="t in filteredTokens" :key="t.id" class="tok-item">
               <td><span class="dot" :class="t.enabled?'on':'off'"></span></td>
               <td class="tok-name">
                 <span class="dot" :class="t.enabled?'on':'off'" style="display:inline-block;vertical-align:middle"></span>
                 <span>{{t.label||'(无备注)'}}</span>
+                <span v-if="t.dept" class="badge accent" style="margin-left:5px">{{t.dept}}</span>
                 <span v-if="!t.enabled" class="badge" style="margin-left:4px">已禁用</span>
+                <span v-if="t.throttled" class="badge warn" style="margin-left:4px" :title="'超日配额，已软限速至 '+t.effective_throttle_rate">限速 {{t.effective_throttle_rate}}</span>
+                <span v-if="t.xhs_default_region" class="badge" style="margin-left:4px" title="小红书首选地区">📕{{flags[t.xhs_default_region]||t.xhs_default_region}}</span>
                 <span v-if="t.expired" class="badge danger" style="margin-left:4px">已过期</span>
                 <span v-else-if="t.expiring" class="badge warn" style="margin-left:4px" :title="'剩 '+t.days_left+' 天'">剩{{t.days_left}}天</span>
-                <span v-if="t.ip_over" class="badge danger" style="margin-left:4px" :title="'已用 '+t.ip_count+' 个IP, 上限 '+t.ip_limit">IP超限</span>
+                <span v-if="t.ip_over" class="badge danger" style="margin-left:4px" :title="'活跃IP超上限 '+t.effective_ip_limit">IP超限</span>
                 <span v-if="t.node_filter&&t.node_filter.length" class="badge accent" style="margin-left:4px">限{{t.node_filter.length}}节点</span>
                 <span v-if="t.region_filter&&t.region_filter.length" class="badge" style="margin-left:4px">{{t.region_filter.join(',')}}</span>
               </td>
               <td class="tok-links">
-                <span class="copy-pill" @click="copyText(guideUrl(t))" title="复制自适应一键导入向导页发给朋友">🎁 复制交付页</span>
+                <span class="copy-pill" @click="copyText(guideUrl(t))" title="复制自适应一键接入向导页">🎁 复制交付页</span>
                 <span class="copy-link" @click="copySub(t)">各端链接 ▾</span>
                 <span class="muted mono" style="font-size:11px">/sub/{{t.token.slice(0,8)}}…</span>
               </td>
               <td class="tok-hits">
-                <span>
+                <span v-if="activePool==='corp'">
+                  <b class="mono" :class="t.throttled?'stat-warn':''">{{fmtBytes(t.today_total_bytes)}}</b>
+                  <span class="muted">/{{t.effective_quota_gb>0?(t.effective_quota_gb+'G'):'不限'}}</span>
+                  <span :class="t.ip_over?'stat-warn':'muted'"> · {{t.ip_count_24h||0}} IP</span>
+                  <span v-if="t.access_count" class="copy-link" style="padding:1px 6px;font-size:11px;margin-left:4px" @click="showAccess(t)">明细</span>
+                </span>
+                <span v-else>
                   <b class="mono">{{t.access_count||0}}</b> 次<span v-if="t.ip_limit" :class="t.ip_over?'stat-warn':''"> · {{t.ip_count}}/{{t.ip_limit}} IP</span>
                   <span v-if="t.access_count" class="copy-link" style="padding:1px 6px;font-size:11px;margin-left:6px" @click="showAccess(t)">明细</span>
                 </span>
@@ -1146,7 +1204,7 @@
               </td>
             </tr>
             <tr v-if="bootLoading && !tokens.length"><td colspan="5"><div class="skel"></div></td></tr>
-            <tr v-else-if="!tokens.length"><td colspan="5" class="muted" style="text-align:center;padding:24px">暂无订阅令牌，点击右上角「+ 新建令牌」创建</td></tr>
+            <tr v-else-if="!filteredTokens.length"><td colspan="5" class="muted" style="text-align:center;padding:24px">{{tokSearch?'无匹配员工/令牌':(activePool==='corp'?'暂无企业员工账号，可点击右上角「📥 批量导入名单」一键创建':'暂无订阅令牌，点击右上角创建')}}</td></tr>
           </tbody>
         </table>
       </section>
@@ -1180,7 +1238,21 @@
         <div><label>端口</label><input class="mono" v-model.number="nodeForm.port" type="number" placeholder="443"></div>
       </div>
       <div class="grid2">
-        <div><label>自用备注 (如「主力CN2」「6月底续费」)</label><input v-model="nodeForm.note" placeholder="可留空"></div>
+        <div><label>所属隔离空间</label>
+          <select v-model="nodeForm.pool">
+            <option value="personal">🏠 个人自用池 (严禁企业令牌读取)</option>
+            <option value="corp">🏢 企业办公池 (供公司员工订阅)</option>
+          </select>
+        </div>
+        <div><label>多用户模式 (sub-agent 接管后开启)</label>
+          <select v-model="nodeForm.multi_user">
+            <option :value="false">静态共享密钥 (兼容未装 Agent 的节点)</option>
+            <option :value="true">👥 一人一专属 UUID (离职秒断 / 按人计流)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid2">
+        <div><label>备注说明</label><input v-model="nodeForm.note" placeholder="如：主力美西 / 6月底续费"></div>
         <div><label>排序权重 (越小越靠前, 默认 0)</label><input class="mono" v-model.number="nodeForm.sort_order" type="number" step="1" placeholder="0"></div>
       </div>
       <label>协议参数 (JSON)</label>
@@ -1252,9 +1324,32 @@
   <div v-if="tokenModal" class="modal-bg" @click.self="tokenModal=null">
     <div class="modal">
       <div class="sheet-grip"></div>
-      <h2>{{tokenForm.id?'编辑订阅令牌':'新建订阅令牌'}}</h2>
-      <label>备注名称</label>
-      <input v-model="tokenForm.label" placeholder="如：国内朋友A / 我-主力">
+      <h2>{{tokenForm.id?'编辑':'新建'}}{{tokenForm.pool==='corp'?'企业员工账号':'订阅令牌'}}</h2>
+      <div class="grid2" v-if="tokenForm.pool==='corp'">
+        <div><label>员工姓名 / 工号备注</label><input v-model="tokenForm.label" placeholder="如：张三 (海外运营)"></div>
+        <div><label>所属部门</label><input v-model="tokenForm.dept" placeholder="如：小红书运营组 / 研发部"></div>
+      </div>
+      <div v-else>
+        <label>备注名称</label>
+        <input v-model="tokenForm.label" placeholder="如：国内朋友A / 我-主力">
+      </div>
+      <div class="grid3" v-if="tokenForm.pool==='corp'">
+        <div><label>单日高速配额 GB (-1=跟随全局 {{corpPolicy.default_daily_quota_gb}}G, 0=不限)</label>
+          <input v-model.number="tokenForm.daily_quota_gb" type="number" min="-1" step="0.5">
+        </div>
+        <div><label>超额限速覆盖 (空=全局 {{corpPolicy.default_throttle_rate}})</label>
+          <input class="mono" v-model="tokenForm.throttle_rate" placeholder="如 3mbps">
+        </div>
+        <div><label>📕 小红书默认地区</label>
+          <select v-model="tokenForm.xhs_default_region">
+            <option value="">默认首选 (🇺🇸 美国)</option>
+            <option value="us">🇺🇸 美国</option>
+            <option value="uk">🇬🇧 英国</option>
+            <option value="nz">🇳🇿 新西兰</option>
+            <option value="it">🇮🇹 意大利</option>
+          </select>
+        </div>
+      </div>
 
       <label>限定国家/地区 (留空 = 允许全部地区)</label>
       <div class="row" style="gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
@@ -1264,9 +1359,9 @@
       </div>
 
       <label>限定具体节点 (留空 = 不限；勾选后仅下发所选节点)</label>
-      <div v-if="nodes.length" style="max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg-elev)">
+      <div v-if="poolNodes.length" style="max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg-elev)">
         <div class="row" style="gap:10px">
-          <label v-for="n in nodes" :key="n.id" style="display:inline-flex;align-items:center;gap:5px;margin:2px 0;cursor:pointer;color:var(--fg)">
+          <label v-for="n in poolNodes" :key="n.id" style="display:inline-flex;align-items:center;gap:5px;margin:2px 0;cursor:pointer;color:var(--fg)">
             <input type="checkbox" :value="n.id" v-model="tokenForm.node_filter">
             <span>{{flags[n.region]||''}}{{n.name}} <span class="muted">({{n.type}})</span></span>
           </label>
@@ -1314,7 +1409,7 @@
           <label>模拟令牌视角 (留空 = 全部启用节点)</label>
           <select v-model="pv.token" @change="runPreview">
             <option value="">— 预览全部启用节点 —</option>
-            <option v-for="t in tokens" :key="t.id" :value="t.token">{{t.label||'(无备注)'}}</option>
+            <option v-for="t in poolTokens" :key="t.id" :value="t.token">{{t.label||'(无备注)'}}</option>
           </select>
         </div>
         <div><label>临时 Include 正则</label><input class="mono" v-model="pv.include" @input="runPreviewDebounced" placeholder="日本|香港"></div>
@@ -1342,7 +1437,7 @@
     <div class="modal lg">
       <div class="sheet-grip"></div>
       <div class="between" style="flex-wrap:wrap;margin-bottom:8px">
-        <h2>📐 订阅分流模板</h2>
+        <h2>📐 {{activePool==='corp'?'🏢 企业办公分流模板':'🏠 个人订阅分流模板'}}</h2>
         <div class="row">
           <button class="sm" :class="tplTarget==='loon'?'primary':''" @click="loadTpl('loon')">Loon</button>
           <button class="sm" :class="tplTarget==='quanx'?'primary':''" @click="loadTpl('quanx')">圈X</button>
@@ -1540,6 +1635,149 @@
     </div>
   </div>
 
+  <!-- 企业全局策略与 Seafile 客户端分发配置弹窗 -->
+  <div v-if="showCorpPolicy" class="modal-bg" @click.self="showCorpPolicy=false">
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <div class="between" style="margin-bottom:10px;flex-wrap:wrap">
+        <h2>⚙️ 企业办公策略与客户端分发中心</h2>
+        <div class="row">
+          <button class="sm" :class="policyTab==='quota'?'primary':''" @click="policyTab='quota'">配额与风控</button>
+          <button class="sm" :class="policyTab==='downloads'?'primary':''" @click="policyTab='downloads'">Seafile 客户端下载</button>
+        </div>
+      </div>
+
+      <div v-if="policyTab==='quota'">
+        <div class="grid3">
+          <div><label>默认单日高速配额 (GB, 0=不限)</label><input type="number" min="0" step="0.5" v-model.number="policyForm.default_daily_quota_gb"></div>
+          <div><label>超额软限速带宽 (如 2mbps / 512kbps)</label><input class="mono" v-model="policyForm.default_throttle_rate" placeholder="2mbps"></div>
+          <div><label>每日零点重置时区</label><input class="mono" v-model="policyForm.utc_offset" placeholder="+08:00"></div>
+        </div>
+        <div class="grid3">
+          <div><label>企业专属订阅域名 (留空=用当前域名)</label><input class="mono" v-model="policyForm.corp_sub_base_url" placeholder="https://sub-corp.example.com"></div>
+          <div><label>单人 24h 活跃 IP 上限 (0=不限)</label><input type="number" min="0" step="1" v-model.number="policyForm.default_ip_limit_24h"></div>
+          <div><label>24h IP 超限处置动作</label>
+            <select v-model="policyForm.ip_over_action">
+              <option value="warn">仅后台标红告警 (不阻断办公)</option>
+              <option value="pause">自动暂停订阅与节点连接</option>
+            </select>
+          </div>
+        </div>
+
+        <label>📕 小红书运营允许切换的合规地区池 (物理剔除国内直连与香港，默认首项为美国)</label>
+        <div class="row" style="gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
+          <label v-for="code in ['us','uk','nz','it','au','de','sg']" :key="code" style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--fg)">
+            <input type="checkbox" :value="code" v-model="policyForm.xhs_allowed_regions"> {{flags[code]||''}} {{(regionOpts.find(r=>r.v===code)||{}).n||code}}
+          </label>
+        </div>
+
+        <label>节点端 L7 协议防滥用开关 (由 sub-agent 同步至办公节点)</label>
+        <div class="row" style="gap:16px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_bt"> 封禁 BT / 迅雷 P2P 下载</label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_games"> 封禁 Steam / Epic 等游戏平台</label>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="policyForm.block_smtp"> 封禁垃圾邮件端口 (25/465)</label>
+        </div>
+
+        <label>交付页顶部办公提示语 (展示在员工接入指南顶部，可随时修改或清空)</label>
+        <input v-model="policyForm.onboarding_notice" placeholder="如：手机端运营小红书请拔除国内 SIM 卡并关闭定位权限...">
+      </div>
+
+      <div v-else>
+        <p class="muted" style="font-size:12px;margin-bottom:10px">在此填入公司 Seafile 网盘或内网安装包链接，员工打开交付页时会在对应系统顶部看到「第一步：国内免翻墙下载客户端」（支持附带提取码一键复制）。</p>
+        <div class="row" style="margin-bottom:12px">
+          <button v-for="os in [{k:'windows',n:'🪟 Windows'},{k:'macos',n:'🍏 macOS'},{k:'ios',n:'🍎 iOS'},{k:'android',n:'🤖 Android'}]" :key="os.k"
+            class="sm" :class="dlOsTab===os.k?'soft':''" @click="dlOsTab=os.k">{{os.n}} ({{(policyForm.downloads[os.k]||[]).length}})</button>
+          <button class="sm" @click="addDownloadItem(dlOsTab)">+ 添加软件项</button>
+        </div>
+        <div v-for="(it, idx) in policyForm.downloads[dlOsTab]" :key="idx" style="padding:12px;border:1px solid var(--border);border-radius:12px;margin-bottom:10px;background:var(--bg-elev)">
+          <div class="grid3">
+            <div><label style="margin-top:0">软件名称</label><input v-model="it.name" placeholder="Clash Verge Rev (Win64)"></div>
+            <div><label style="margin-top:0">版本号</label><input v-model="it.version" placeholder="v2.2.3"></div>
+            <div><label style="margin-top:0">网盘提取码/密码 (可空)</label><input class="mono" v-model="it.code" placeholder="如 tff888"></div>
+          </div>
+          <label>Seafile / 直链下载地址</label>
+          <input class="mono" v-model="it.url" placeholder="https://seafile.example.com/f/xxxxxxxx/">
+          <div class="between" style="margin-top:8px;flex-wrap:wrap">
+            <input v-model="it.note" placeholder="安装备注说明..." style="flex:1;min-width:200px">
+            <div class="row">
+              <label style="display:inline-flex;align-items:center;gap:5px;margin:0;color:var(--fg);cursor:pointer"><input type="checkbox" v-model="it.recommended"> 置顶推荐</label>
+              <button class="sm danger" @click="policyForm.downloads[dlOsTab].splice(idx,1)">删除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="between" style="margin-top:16px">
+        <span class="muted" style="font-size:11.5px">保存后对所有企业员工交付页、订阅渲染与节点 Agent 心跳立即生效</span>
+        <div class="row">
+          <button @click="showCorpPolicy=false">取消</button>
+          <button class="primary" @click="saveCorpPolicy">保存企业策略</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 花名册批量导入发卡弹窗 -->
+  <div v-if="showBatchModal" class="modal-bg" @click.self="showBatchModal=false">
+    <div class="modal">
+      <div class="sheet-grip"></div>
+      <h2>📥 批量导入员工名单发卡</h2>
+      <p class="muted" style="font-size:12px;margin:8px 0">
+        每行一位同事，格式：<code class="mono">姓名,部门,单日配额GB(可省),小红书首选区(可省,如 us/uk/it)</code>。支持直接从 Excel 复制粘贴（Tab 或逗号分隔）：
+      </p>
+      <textarea v-model="batchText" rows="9" spellcheck="false" placeholder="张三,小红书美区组,10,us&#10;李四,小红书英区组,10,uk&#10;王五,市场部&#10;赵六,研发部"></textarea>
+      <div class="between" style="margin-top:14px">
+        <button class="sm" @click="exportCorpCsv">📤 导出当前全员 CSV</button>
+        <div class="row">
+          <button @click="showBatchModal=false">取消</button>
+          <button class="primary" :disabled="batchBusy" @click="submitBatchTokens">{{batchBusy?'生成中...':'一键生成专属账号'}}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 企业员工流量排行榜与 Agent 状态弹窗 -->
+  <div v-if="showCorpTraffic" class="modal-bg" @click.self="showCorpTraffic=false">
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <div class="between" style="margin-bottom:10px">
+        <h2>📊 企业员工流量账单 ({{trafficData.day||'今日'}})</h2>
+        <button class="sm" @click="openCorpTraffic">↻ 刷新实时数据</button>
+      </div>
+      <div v-if="trafficData.agents && trafficData.agents.length" class="row" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
+        <span class="muted" style="font-size:12px">在线节点 Agent:</span>
+        <span v-for="ag in trafficData.agents" :key="ag.source_id" class="badge accent">
+          {{ag.source_id}} · 已同步 {{ag.synced_users}} 人 / 限速 {{ag.throttled_users}} 人 ({{ag.last_seen}})
+        </span>
+      </div>
+      <div v-else class="muted" style="font-size:12px;margin-bottom:12px;padding:10px 12px;border:1px dashed var(--border);border-radius:10px">
+        💡 暂未收到节点端 sub-agent 流量上报（Phase 2 在 tff-sjc-1 / tff-la-1 启动 sub-agent 后，此处将每分钟自动汇总每人精确上下行流量与限速状态）。
+      </div>
+      <div style="max-height:55vh;overflow:auto">
+        <table>
+          <thead><tr><th>排名</th><th>员工姓名</th><th>部门</th><th>今日上行 / 下行</th><th>今日合计 / 配额</th><th>近 30 天累计</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr v-for="(r, idx) in trafficData.ranking" :key="r.token_id">
+              <td class="mono muted">#{{idx+1}}</td>
+              <td style="font-weight:600">{{r.label}}</td>
+              <td><span v-if="r.dept" class="badge">{{r.dept}}</span><span v-else class="muted">-</span></td>
+              <td class="mono muted" style="font-size:12px">↑ {{fmtBytes(r.up_bytes)}} / ↓ {{fmtBytes(r.down_bytes)}}</td>
+              <td class="mono"><b>{{fmtBytes(r.total_bytes)}}</b> <span class="muted">/ {{r.effective_quota_gb>0?(r.effective_quota_gb+' GB'):'不限'}}</span></td>
+              <td class="mono muted">{{fmtBytes(r.month_bytes)}}</td>
+              <td>
+                <span v-if="r.throttled" class="badge warn">已软限速 ({{r.effective_throttle_rate}})</span>
+                <span v-else class="badge accent">全速正常</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button @click="showCorpTraffic=false">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 修改密码弹窗 -->
   <div v-if="showPw" class="modal-bg" @click.self="showPw=false">
     <div class="modal" style="max-width:400px">
@@ -1567,7 +1805,12 @@ createApp({
     try { hasAuthHint = localStorage.getItem('sm_authed') === '1'; } catch(e){}
     return {
       isAdmin:hasAuthHint, authChecking:!hasAuthHint, bootLoading:true, loginPw:'', loginErr:'',
-      nodes:[], tokens:[], pushToken:'',
+      activePool: localStorage.getItem('sm_pool')==='corp' ? 'corp' : 'personal',
+      nodes:[], tokens:[], pushToken:'', tokSearch:'',
+      corpPolicy:{default_daily_quota_gb:5,default_throttle_rate:'2mbps',utc_offset:'+08:00',corp_sub_base_url:'',default_ip_limit_24h:5,ip_over_action:'warn',xhs_allowed_regions:['us','uk','nz','it'],downloads:{windows:[],macos:[],ios:[],android:[]}},
+      showCorpPolicy:false, policyTab:'quota', dlOsTab:'windows', policyForm:{downloads:{windows:[],macos:[],ios:[],android:[]}},
+      showBatchModal:false, batchText:'', batchBusy:false,
+      showCorpTraffic:false, trafficData:{day:'',ranking:[],agents:[]},
       searchQuery:'',
       nodeModal:null, nodeForm:{}, nodeErr:'', nodeParamsStr:'',
       showImport:false, importText:'', importResult:null, importing:false,
@@ -1589,11 +1832,11 @@ createApp({
         {v:'neon',    s:'霓虹', n:'赛博霓虹'},
       ],
       logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#161d2e"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.12)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="3.8" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="var(--accent)"/><circle cx="42" cy="18" r="4" fill="var(--accent2)"/><circle cx="42" cy="46" r="4" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="var(--accent)"/></svg>`,
-      flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',other:'🌐'},
+      flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',it:'🇮🇹',other:'🌐'},
       subBase: location.origin,
       regionOpts:[{v:'jp',n:'日本'},{v:'hk',n:'香港'},{v:'us',n:'美国'},{v:'sg',n:'新加坡'},
         {v:'kr',n:'韩国'},{v:'au',n:'澳洲'},{v:'nz',n:'新西兰'},{v:'tw',n:'台湾'},
-        {v:'uk',n:'英国'},{v:'de',n:'德国'},{v:'other',n:'其他'}],
+        {v:'uk',n:'英国'},{v:'de',n:'德国'},{v:'it',n:'意大利'},{v:'other',n:'其他'}],
       formats:[
         {t:'clash',            name:'Clash',         clients:'Clash Verge / Mihomo', cat:'conf'},
         {t:'singbox',          name:'sing-box',      clients:'SFI / SFA / Hiddify',  cat:'conf'},
@@ -1628,24 +1871,41 @@ createApp({
       const t=this.nodeForm.type;
       return t&&this.paramsTemplates[t] ? '参考模板: '+this.paramsTemplates[t] : '';
     },
+    poolNodes(){
+      return this.nodes.filter(n => (n.pool || 'personal') === this.activePool);
+    },
+    poolTokens(){
+      return this.tokens.filter(t => (t.pool || 'personal') === this.activePool);
+    },
+    filteredTokens(){
+      const q = (this.tokSearch || '').trim().toLowerCase();
+      if(!q) return this.poolTokens;
+      return this.poolTokens.filter(t => `${t.label||''} ${t.dept||''} ${t.client_uuid||''}`.toLowerCase().includes(q));
+    },
+    corpTodayTotalBytes(){
+      return this.poolTokens.reduce((acc, t) => acc + (t.today_total_bytes || 0), 0);
+    },
+    throttledTokensCount(){
+      return this.poolTokens.filter(t => t.throttled).length;
+    },
     enabledNodesCount(){
-      return this.nodes.filter(n=>n.enabled && n.source_active!==0).length;
+      return this.poolNodes.filter(n=>n.enabled && n.source_active!==0).length;
     },
     allRegionCount(){
-      return new Set(this.nodes.filter(n=>n.enabled && n.source_active!==0).map(n=>n.region||'other')).size;
+      return new Set(this.poolNodes.filter(n=>n.enabled && n.source_active!==0).map(n=>n.region||'other')).size;
     },
     activeTokensCount(){
-      return this.tokens.filter(t=>t.enabled && !t.expired).length;
+      return this.poolTokens.filter(t=>t.enabled && !t.expired).length;
     },
     alertCount(){
-      const tokAlerts = this.tokens.filter(t=>t.expired || t.expiring || t.ip_over).length;
-      const nodeAlerts = this.nodes.filter(n=>n.source_active===0).length;
+      const tokAlerts = this.poolTokens.filter(t=>t.expired || t.expiring || t.ip_over || t.throttled).length;
+      const nodeAlerts = this.poolNodes.filter(n=>n.source_active===0).length;
       return tokAlerts + nodeAlerts;
     },
     filteredNodes(){
       const q = (this.searchQuery || '').trim().toLowerCase();
-      if(!q) return this.nodes;
-      return this.nodes.filter(n => {
+      if(!q) return this.poolNodes;
+      return this.poolNodes.filter(n => {
         const rn = (this.regionOpts.find(o=>o.v===n.region)||{}).n || '';
         const hay = `${n.name||''} ${n.server||''} ${n.type||''} ${n.note||''} ${n.port||''} ${n.region||''} ${rn}`.toLowerCase();
         return hay.includes(q);
@@ -1706,6 +1966,9 @@ createApp({
         if(this.showSyncLogs){ this.showSyncLogs=false; return; }
         if(this.showPush){ this.showPush=false; return; }
         if(this.showBackup){ this.showBackup=false; return; }
+        if(this.showCorpPolicy){ this.showCorpPolicy=false; return; }
+        if(this.showBatchModal){ this.showBatchModal=false; return; }
+        if(this.showCorpTraffic){ this.showCorpTraffic=false; return; }
         if(this.showPw){ this.showPw=false; return; }
       }
       const tag = (e.target && e.target.tagName || '').toLowerCase();
@@ -1762,6 +2025,7 @@ createApp({
           this.nodes = b.nodes || [];
           this.tokens = b.tokens || [];
           this.pushToken = b.push_token || '';
+          if(b.corp_policy) this.corpPolicy = b.corp_policy;
           try{ localStorage.setItem('sm_authed','1'); }catch(e){}
         }else{
           try{ localStorage.removeItem('sm_authed'); }catch(e){}
@@ -1805,7 +2069,7 @@ createApp({
     openNode(n){
       this.nodeErr='';
       if(n){ this.nodeForm={...n}; this.nodeParamsStr=JSON.stringify(n.params,null,2); }
-      else{ this.nodeForm={type:'reality',region:'jp',enabled:true,port:443,note:'',sort_order:0}; this.nodeParamsStr=this.paramsTemplates.reality; }
+      else{ this.nodeForm={type:'reality',region:this.activePool==='corp'?'us':'jp',enabled:true,port:443,note:'',sort_order:0,pool:this.activePool,multi_user:this.activePool==='corp'}; this.nodeParamsStr=this.paramsTemplates.reality; }
       this.nodeModal=true;
     },
     async saveNode(){
@@ -1834,7 +2098,7 @@ createApp({
     selectAll(){ this.selectedNodes=this.filteredNodes.map(n=>n.id); },
     selectByRegion(region){
       if(!region)return;
-      const ids=this.nodes.filter(n=>n.region===region).map(n=>n.id);
+      const ids=this.poolNodes.filter(n=>n.region===region).map(n=>n.id);
       const existing=new Set(this.selectedNodes);
       ids.forEach(id=>existing.add(id));
       this.selectedNodes=[...existing];
@@ -1842,7 +2106,7 @@ createApp({
     },
     selectByType(type){
       if(!type)return;
-      const ids=this.nodes.filter(n=>n.type===type).map(n=>n.id);
+      const ids=this.poolNodes.filter(n=>n.type===type).map(n=>n.id);
       const existing=new Set(this.selectedNodes);
       ids.forEach(id=>existing.add(id));
       this.selectedNodes=[...existing];
@@ -1887,7 +2151,7 @@ createApp({
       if(this.importing) return;
       this.importing=true;
       try{
-        const r=await this.api('/api/admin/nodes/import',{method:'POST',body:JSON.stringify({text:this.importText})});
+        const r=await this.api('/api/admin/nodes/import',{method:'POST',body:JSON.stringify({text:this.importText,pool:this.activePool})});
         this.importResult=r;
         if(r.total>0) await this.loadNodes();
         this.showToast(`导入完成: 新增 ${r.created} / 更新 ${r.updated}`);
@@ -1896,14 +2160,23 @@ createApp({
     },
 
     openToken(t){
-      if(t) this.tokenForm={...t, node_filter:[...(t.node_filter||[])], region_filter:[...(t.region_filter||[])],
+      if(t) this.tokenForm={...t, pool:t.pool||'personal', dept:t.dept||'',
+        daily_quota_gb:(t.daily_quota_gb!==undefined?t.daily_quota_gb:-1),
+        throttle_rate:t.throttle_rate||'', xhs_default_region:t.xhs_default_region||'',
+        node_filter:[...(t.node_filter||[])], region_filter:[...(t.region_filter||[])],
         include_regex:t.include_regex||'', exclude_regex:t.exclude_regex||'',
         traffic_limit_gb:t.traffic_limit_gb||0, ip_limit:t.ip_limit||0};
-      else this.tokenForm={label:'',node_filter:[],region_filter:[],expire_at:'',include_regex:'',exclude_regex:'',traffic_limit_gb:0,ip_limit:0};
+      else this.tokenForm={label:'',pool:this.activePool,dept:'',daily_quota_gb:-1,throttle_rate:'',xhs_default_region:'',
+        node_filter:[],region_filter:[],expire_at:'',include_regex:'',exclude_regex:'',traffic_limit_gb:0,ip_limit:0};
       this.tokenModal=true;
     },
     async saveToken(){
-      const p={label:this.tokenForm.label,node_filter:this.tokenForm.node_filter,region_filter:this.tokenForm.region_filter,
+      const p={label:this.tokenForm.label,pool:this.tokenForm.pool||this.activePool,
+        dept:this.tokenForm.dept||'',
+        daily_quota_gb:this.tokenForm.daily_quota_gb===''?-1:parseFloat(this.tokenForm.daily_quota_gb),
+        throttle_rate:this.tokenForm.throttle_rate||'',
+        xhs_default_region:this.tokenForm.xhs_default_region||'',
+        node_filter:this.tokenForm.node_filter,region_filter:this.tokenForm.region_filter,
         expire_at:this.tokenForm.expire_at||null,
         include_regex:this.tokenForm.include_regex||'',
         exclude_regex:this.tokenForm.exclude_regex||'',
@@ -1929,8 +2202,9 @@ createApp({
       this.loadTokens(); this.showToast('令牌已删除');
     },
     copySub(t){ this.copyModal=t; },
-    guideUrl(t){ return `${this.subBase}/sub/${t.token}/guide`; },
-    subUrl(t,fmt){ return `${this.subBase}/sub/${t.token}?target=${fmt}`; },
+    baseForToken(t){ return (t && t.pool==='corp' && this.corpPolicy.corp_sub_base_url) ? this.corpPolicy.corp_sub_base_url.replace(/\/$/,'') : this.subBase; },
+    guideUrl(t){ return `${this.baseForToken(t)}/sub/${t.token}/guide`; },
+    subUrl(t,fmt){ return `${this.baseForToken(t)}/sub/${t.token}?target=${fmt}`; },
     async rotateToken(t){
       if(!confirm(`确认重置「${t.label||'无备注'}」的订阅链接？\n重置后旧链接立即失效(404)，备注与节点筛选条件完整保留。`)) return;
       try{
@@ -1944,13 +2218,13 @@ createApp({
       try{ const r=await this.api('/api/admin/tokens/'+t.id+'/ips'); this.accessIps=r.ips||[]; }catch(e){}
     },
     async validateConfig(){
-      try{ this.validateResult=await this.api('/api/admin/validate'); }
+      try{ this.validateResult=await this.api('/api/admin/validate?pool='+this.activePool); }
       catch(e){ this.showToast('检测失败: '+e,true); }
     },
     async healthCheck(){
       this.showToast('正在并发探测节点端口活性...');
       try{
-        const r=await this.api('/api/admin/nodes/healthcheck',{method:'POST',body:JSON.stringify({})});
+        const r=await this.api('/api/admin/nodes/healthcheck',{method:'POST',body:JSON.stringify({ids:this.poolNodes.map(n=>n.id)})});
         const map={};
         r.results.forEach(x=>{ map[x.id]={alive:x.alive,latency:x.latency_ms}; });
         this.nodes.forEach(n=>{
@@ -2007,18 +2281,18 @@ createApp({
       try{ const d=await this.api('/api/admin/sync-logs'); this.syncLogs=d.logs||[]; }
       catch(e){ this.showToast(String(e),true); }
     },
-    openTemplates(){ this.showTpl=true; this.loadTpl('loon'); },
+    openTemplates(){ this.showTpl=true; this.loadTpl(this.activePool==='corp'?'clash':'loon'); },
     async loadTpl(target){
       this.tplTarget=target; this.tplErr=''; this.selectedHistId='';
       try{
-        const d=await this.api('/api/admin/templates/'+target);
+        const d=await this.api(`/api/admin/templates/${target}?pool=${this.activePool}`);
         this.tplContent=d.content; this.tplHistory=d.history||[];
       }catch(e){ this.showToast(String(e),true); }
     },
     async saveTpl(){
       this.tplErr='';
       try{
-        const d=await this.api('/api/admin/templates/'+this.tplTarget,{method:'PUT',body:JSON.stringify({content:this.tplContent})});
+        const d=await this.api(`/api/admin/templates/${this.tplTarget}?pool=${this.activePool}`,{method:'PUT',body:JSON.stringify({content:this.tplContent,pool:this.activePool})});
         this.tplHistory=d.history||[]; this.selectedHistId='';
         this.showToast('沙盒校验通过，模板已保存');
       }catch(e){ this.tplErr=String(e); }
@@ -2026,14 +2300,14 @@ createApp({
     async resetTpl(){
       if(!confirm('恢复 '+this.tplTarget+' 默认纯净模板？当前内容将自动存入历史版本。'))return;
       try{
-        await this.api('/api/admin/templates/'+this.tplTarget+'/reset',{method:'POST'});
+        await this.api(`/api/admin/templates/${this.tplTarget}/reset?pool=${this.activePool}`,{method:'POST'});
         await this.loadTpl(this.tplTarget); this.showToast('已恢复默认模板');
       }catch(e){ this.showToast(String(e),true); }
     },
     async previewHist(){
       if(!this.selectedHistId) return;
       try{
-        const d=await this.api(`/api/admin/templates/${this.tplTarget}/history/${this.selectedHistId}`);
+        const d=await this.api(`/api/admin/templates/${this.tplTarget}/history/${this.selectedHistId}?pool=${this.activePool}`);
         this.tplContent=d.content; this.tplErr='';
         this.showToast('已载入历史快照 #'+this.selectedHistId);
       }catch(e){ this.showToast(String(e),true); }
@@ -2042,7 +2316,7 @@ createApp({
       if(!this.selectedHistId) return;
       if(!confirm(`确认直接回滚到历史版本 #${this.selectedHistId} 并立即生效？`)) return;
       try{
-        const d=await this.api(`/api/admin/templates/${this.tplTarget}/rollback/${this.selectedHistId}`,{method:'POST'});
+        const d=await this.api(`/api/admin/templates/${this.tplTarget}/rollback/${this.selectedHistId}?pool=${this.activePool}`,{method:'POST'});
         this.tplContent=d.content; this.tplHistory=d.history||[]; this.selectedHistId=''; this.tplErr='';
         this.showToast('已回滚并生效');
       }catch(e){ this.tplErr=String(e); }
@@ -2051,10 +2325,98 @@ createApp({
     async runPreview(){
       try{
         const d=await this.api('/api/admin/preview',{method:'POST',body:JSON.stringify({
-          target:this.pv.target, token:this.pv.token||undefined,
+          pool:this.activePool, target:this.pv.target, token:this.pv.token||undefined,
           include:this.pv.include, exclude:this.pv.exclude})});
         this.pv.content=d.content; this.pv.counts=d.counts; this.pv.total=d.total;
       }catch(e){ this.pv.content='预览出错: '+String(e); }
+    },
+    switchPool(p){
+      this.activePool = p === 'corp' ? 'corp' : 'personal';
+      try{ localStorage.setItem('sm_pool', this.activePool); }catch(e){}
+      this.selectedNodes = [];
+      this.searchQuery = '';
+      this.tokSearch = '';
+      this.pv.token = '';
+      this.showToast(this.activePool==='corp' ? '已切至：🏢 企业办公空间' : '已切至：🏠 个人自用空间');
+    },
+    fmtBytes(b){
+      if(!b || b<=0) return '0 MB';
+      const gb = b / (1024*1024*1024);
+      if(gb >= 1) return gb.toFixed(2) + ' GB';
+      return (b / (1024*1024)).toFixed(1) + ' MB';
+    },
+    async bulkMovePool(){
+      if(!this.selectedNodes.length) return;
+      const targetPool = this.activePool === 'corp' ? 'personal' : 'corp';
+      const label = targetPool === 'corp' ? '🏢 企业办公池' : '🏠 个人自用池';
+      if(!confirm(`确认将选中的 ${this.selectedNodes.length} 个节点迁移至「${label}」？`)) return;
+      this.bulkBusy = true;
+      try{
+        await this.api('/api/admin/nodes/bulk-update',{method:'POST',body:JSON.stringify({ids:this.selectedNodes,pool:targetPool})});
+        this.selectedNodes = [];
+        await this.loadNodes();
+        this.showToast('已迁移至 ' + label);
+      }catch(e){ this.showToast(String(e),true); }
+      finally{ this.bulkBusy = false; }
+    },
+    async bulkSetMultiUser(flag){
+      if(!this.selectedNodes.length) return;
+      this.bulkBusy = true;
+      try{
+        await this.api('/api/admin/nodes/bulk-update',{method:'POST',body:JSON.stringify({ids:this.selectedNodes,multi_user:flag})});
+        await this.loadNodes();
+        this.showToast('已更新多用户模式');
+      }catch(e){ this.showToast(String(e),true); }
+      finally{ this.bulkBusy = false; }
+    },
+    async openCorpPolicy(){
+      try{
+        const p = await this.api('/api/admin/corp/policy');
+        this.corpPolicy = p;
+      }catch(e){}
+      const clone = JSON.parse(JSON.stringify(this.corpPolicy));
+      clone.downloads = clone.downloads || {};
+      ['windows','macos','ios','android'].forEach(k=>{ if(!Array.isArray(clone.downloads[k])) clone.downloads[k]=[]; });
+      this.policyForm = clone;
+      this.showCorpPolicy = true;
+    },
+    addDownloadItem(os){
+      if(!this.policyForm.downloads[os]) this.policyForm.downloads[os] = [];
+      this.policyForm.downloads[os].push({name:'',version:'',url:'',code:'',note:'',recommended:true});
+    },
+    async saveCorpPolicy(){
+      try{
+        const r = await this.api('/api/admin/corp/policy',{method:'PUT',body:JSON.stringify(this.policyForm)});
+        this.corpPolicy = r.policy;
+        this.showCorpPolicy = false;
+        await this.loadTokens();
+        this.showToast('企业策略与客户端下载配置已生效');
+      }catch(e){ this.showToast(String(e),true); }
+    },
+    openBatchModal(){
+      this.batchText = '';
+      this.showBatchModal = true;
+    },
+    async submitBatchTokens(){
+      if(!this.batchText.trim()){ this.showToast('请粘贴员工名单',true); return; }
+      this.batchBusy = true;
+      try{
+        const r = await this.api('/api/admin/corp/tokens/batch',{method:'POST',body:JSON.stringify({text:this.batchText})});
+        await this.loadTokens();
+        this.showBatchModal = false;
+        this.showToast(`已成功创建 ${r.created_count} 个企业员工账号`);
+      }catch(e){ this.showToast(String(e),true); }
+      finally{ this.batchBusy = false; }
+    },
+    exportCorpCsv(){
+      window.open('/api/admin/corp/tokens/export.csv', '_blank');
+      this.showToast('正在导出员工交付表 CSV');
+    },
+    async openCorpTraffic(){
+      this.showCorpTraffic = true;
+      try{
+        this.trafficData = await this.api('/api/admin/corp/traffic');
+      }catch(e){ this.showToast(String(e),true); }
     },
     runPreviewDebounced(){
       clearTimeout(this.pvTimer);

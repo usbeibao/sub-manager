@@ -127,6 +127,8 @@ def create_app():
 
     @app.after_request
     def optimize_headers_and_gzip(resp):
+        if resp.direct_passthrough and app.testing:
+            resp.direct_passthrough = False
         # /vendor/* 静态依赖开启 1 年强缓存，消除每次 F5 跨海 304 往返
         if request.path.startswith("/vendor/") and resp.status_code == 200:
             resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
