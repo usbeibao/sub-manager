@@ -13,6 +13,17 @@ from generators import base64_uri, clash, loon, quanx, common, shadowrocket, sin
 
 bp = Blueprint("sub", __name__)
 
+BRAND_FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10b981"/><stop offset="55%" stop-color="#0d9488"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.8" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/><path d="M16 32L43 16v32L16 32z" fill="rgba(255,255,255,0.16)" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/><circle cx="16" cy="32" r="6" fill="#ffffff"/><circle cx="43" cy="16" r="5.2" fill="#ffffff"/><circle cx="43" cy="48" r="5.2" fill="#ffffff"/><path d="M51 9.5l1.7 3.8 3.8 1.7-3.8 1.7-1.7 3.8-1.7-3.8-3.8-1.7 3.8-1.7z" fill="#ffffff"/></svg>'
+
+
+@bp.get("/sub/favicon.svg")
+@bp.get("/favicon.svg")
+@bp.get("/favicon.ico")
+def serve_brand_favicon():
+    resp = Response(BRAND_FAVICON_SVG, content_type="image/svg+xml; charset=utf-8")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
 SUBCONVERTER_URL = os.environ.get("SUBCONVERTER_URL", "")
 CONTENT_TYPE = "text/plain; charset=utf-8"
 
@@ -183,7 +194,9 @@ def _serve_guide(tok, status):
     show_raw = True if (tok or {}).get("pool") != "corp" else bool((policy or {}).get("show_guide_raw_nodes", False))
     direct_nodes = {"general": _build_direct_uri_items(nodes, "nekobox"), "sr": _build_direct_uri_items(nodes, "shadowrocket")} if show_raw else {"general": [], "sr": []}
     html_body = render_guide_html(base_url, tok, status, counts, corp_policy=policy, direct_nodes=direct_nodes)
-    return Response(html_body, content_type="text/html; charset=utf-8")
+    resp = Response(html_body, content_type="text/html; charset=utf-8")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 
 
 @bp.get("/sub/<token>/guide")
@@ -266,6 +279,8 @@ def subscribe(token, forced_target=None):
         f"upload={up_bytes}; download={down_bytes}; total={total_bytes}; expire={expire_ts}"
     )
     resp.headers["Profile-Update-Interval"] = "6" if pool == "corp" else "12"
+    guide_base = ((corp_policy or {}).get("corp_sub_base_url") if pool == "corp" else "") or request.url_root
+    resp.headers["Profile-Web-Page-Url"] = f"{guide_base.rstrip('/')}/sub/{tok['token']}/guide"
     label = (tok.get("label") or "sub").strip()
     resp.headers["Profile-Title"] = "base64:" + base64.b64encode(label.encode("utf-8")).decode("ascii")
     if target in TARGET_FILE_EXT:

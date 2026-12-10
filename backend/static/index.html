@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" id="sm-theme-meta" content="#090d16">
 <title>星枢 · Sub-Manager</title>
-<link id="sm-favicon" rel="icon" type="image/png" href="data:,">
+<link id="sm-favicon" rel="icon" type="image/svg+xml" href="/sub/favicon.svg?v=3.8.1">
 <script id="sm-early-theme">
 (function(){
   var PALETTES = {
@@ -86,7 +86,7 @@
       ctx.fill();
 
       var link = document.getElementById('sm-favicon');
-      if (link) link.href = cv.toDataURL('image/png');
+      if (link) link.href = (window.__smApplyBrandFavicon() || cv.toDataURL('image/png'));
     } catch (e) {}
   };
 
@@ -117,6 +117,42 @@ window.addEventListener('error', function(e){
     app.removeAttribute('v-cloak');
     app.innerHTML = '<div style="padding:32px;font-family:monospace;color:#ef4444">前端加载异常: ' + (e.message || '请按 Ctrl+F5 强制刷新') + '</div>';
   }
+});
+</script>
+<script id="sm-brand-favicon">
+window.__smApplyBrandFavicon = function(){
+  try {
+    var cs = getComputedStyle(document.documentElement);
+    var c1 = (cs.getPropertyValue('--accent') || '#10b981').trim() || '#10b981';
+    var c2 = (cs.getPropertyValue('--accent2') || '#0284c7').trim() || '#0284c7';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+      + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+      + '<stop offset="0%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs>'
+      + '<rect width="64" height="64" rx="16" fill="url(#g)"/>'
+      + '<rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.8" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>'
+      + '<path d="M16 32L43 16v32L16 32z" fill="rgba(255,255,255,0.16)" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>'
+      + '<circle cx="16" cy="32" r="6" fill="#ffffff"/>'
+      + '<circle cx="43" cy="16" r="5.2" fill="#ffffff"/>'
+      + '<circle cx="43" cy="48" r="5.2" fill="#ffffff"/>'
+      + '<path d="M51 9.5l1.7 3.8 3.8 1.7-3.8 1.7-1.7 3.8-1.7-3.8-3.8-1.7 3.8-1.7z" fill="#ffffff"/></svg>';
+    var uri = 'data:image/svg+xml,' + encodeURIComponent(svg);
+    document.querySelectorAll("link[rel*='icon']").forEach(function(el){ el.remove(); });
+    ['icon', 'shortcut icon'].forEach(function(rel, i){
+      var lk = document.createElement('link');
+      if (i === 0) lk.id = 'sm-favicon';
+      lk.rel = rel;
+      lk.type = 'image/svg+xml';
+      lk.href = uri;
+      document.head.appendChild(lk);
+    });
+    return uri;
+  } catch (e) { return '/sub/favicon.svg?v=3.8.1'; }
+};
+document.addEventListener('DOMContentLoaded', function(){
+  window.__smApplyBrandFavicon();
+  setTimeout(window.__smApplyBrandFavicon, 150);
+  new MutationObserver(function(){ window.__smApplyBrandFavicon(); })
+    .observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'data-accent']});
 });
 </script>
 <style>
@@ -1047,6 +1083,15 @@ window.addEventListener('error', function(e){
   @media (max-width: 760px) { .nav-sep { display: none; } }
 
 </style>
+<style id="sm-mobile-v38">
+@media (max-width:640px){
+  .ver-badge{display:none!important}
+  .top,.topbar,header{flex-wrap:wrap!important;row-gap:10px!important}
+  .brand{min-width:0!important;flex:1 1 auto!important;max-width:100%!important}
+  .brand>div{min-width:0!important;overflow:hidden!important}
+  .brand h1,.brand p,.brand .muted{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+}
+</style>
 </head>
 <body>
 <div id="app" v-cloak>
@@ -1084,7 +1129,7 @@ window.addEventListener('error', function(e){
           <div>
             <div class="brand-title">
               <span>星枢<span class="brand-en"> · Sub-Manager</span></span>
-              <span class="badge accent mono">v3.4</span>
+              <span class="ver-badge badge accent mono">v3.8</span>
             </div>
             <div class="brand-sub">{{activePool==='corp' ? '企业办公多租户管控 · 一人一码与小红书多国分流' : '个人自建节点编排与多客户端纯净订阅分发'}}</div>
           </div>
@@ -2190,7 +2235,7 @@ createApp({
         {v:'amber',   s:'流金', n:'曜石流金'},
         {v:'neon',    s:'霓虹', n:'赛博霓虹'},
       ],
-      logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#161d2e"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.12)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="3.8" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="var(--accent)"/><circle cx="42" cy="18" r="4" fill="var(--accent2)"/><circle cx="42" cy="46" r="4" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="var(--accent)"/></svg>`,
+      logoSvg: `<svg width="36" height="36" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;border-radius:10px;box-shadow:0 4px 12px var(--accent-soft)"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="var(--accent)"/><stop offset="100%" stop-color="var(--accent2)"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)"/><rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.8" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5"/><path d="M16 32L43 16v32L16 32z" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="16" cy="32" r="6" fill="#fff"/><circle cx="43" cy="16" r="5.2" fill="#fff"/><circle cx="43" cy="48" r="5.2" fill="#fff"/><path d="M51 9.5l1.7 3.8 3.8 1.7-3.8 1.7-1.7 3.8-1.7-3.8-3.8-1.7 3.8-1.7z" fill="#fff"/></svg>`,
       flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',it:'🇮🇹',other:'🌐'},
             isWin: /Windows/i.test(navigator.userAgent || ''),
       icons:{

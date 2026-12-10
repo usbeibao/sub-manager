@@ -110,8 +110,14 @@ def build_nodes(nodes):
 
 
 def generate_conf(nodes, template=None, pool='personal', xhs_default_region='', xhs_allowed_regions=None):
-    raw = _orig_generate_conf(nodes, template)
-    return _prune_sr_conf(raw, nodes, xhs_default_region=xhs_default_region, xhs_allowed_regions=xhs_allowed_regions)
+    from rich_templates import build_shadowrocket_template
+    if not template:
+        raw = build_shadowrocket_template(pool == 'corp')
+    elif "{{" in template and "}}" in template:
+        raw = _orig_generate_conf(nodes, template)
+    else:
+        raw = template
+    return _prune_sr_conf(raw, nodes, pool=pool, xhs_default_region=xhs_default_region, xhs_allowed_regions=xhs_allowed_regions)
 
 def _orig_generate_conf(nodes, template=None):
     """配置版 .conf: 纯规则模式
@@ -138,7 +144,7 @@ FINAL,节点选择
 """
 
 
-def _prune_sr_conf(conf_text, nodes, xhs_default_region="", xhs_allowed_regions=None):
+def _prune_sr_conf(conf_text, nodes, pool="personal", xhs_default_region="", xhs_allowed_regions=None):
     from rich_templates import REGION_GROUP_MAP, CODE_TO_GROUP_NAME, strip_mitm_sections
     from .common import is_placeholder
     cleaned = strip_mitm_sections(conf_text)
@@ -177,7 +183,10 @@ def _prune_sr_conf(conf_text, nodes, xhs_default_region="", xhs_allowed_regions=
                 gtype = tokens[0]
                 items = [t for t in tokens[1:] if "=" not in t and t not in dropped]
                 opts = [t for t in tokens[1:] if "=" in t]
-                if "小红书" in gname:
+                if "自动选" in gname:
+                    want_re = "(?i)(美国|US|America)" if (pool == "corp" and "us" in present_regions) else "^(?!.*(无可用节点|过期)).*$"
+                    opts = [o for o in opts if not o.lower().startswith("policy-regex-filter")] + [f"policy-regex-filter={want_re}"]
+                elif "小红书" in gname:
                     items = list(allowed_xhs_gnames) if allowed_xhs_gnames else ["REJECT"]
                 elif not items and not any(o.lower().startswith("policy-regex-filter") for o in opts):
                     items = ["DIRECT"]

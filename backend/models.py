@@ -1,7 +1,7 @@
 import copy
 from rich_templates import (
     CERT_SECRET_RE, strip_mitm_sections,
-    build_loon_template, build_quanx_template, build_shadowrocket_template, reorder_clash_manual_group,
+    build_loon_template, build_quanx_template, build_shadowrocket_template, reorder_clash_manual_group, ensure_clash_top_groups,
 )
 import ipaddress
 import calendar
@@ -1733,4 +1733,30 @@ def init_templates(defaults, pool="personal", *args, **kwargs):
             if not clean_dl["macos"]:
                 clean_dl["macos"] = copy.deepcopy(DEFAULT_NETDISK_SLOTS["macos"])
             set_corp_policy({"downloads": clean_dl})
+    return res
+
+
+_v38_prev_init_templates = init_templates
+def init_templates(defaults, pool="personal", *args, **kwargs):
+    p_clean = normalize_pool(pool)
+    is_c = (p_clean == "corp")
+    if isinstance(defaults, dict):
+        for k, v in list(defaults.items()):
+            if k.split(":")[-1] == "clash" and isinstance(v, str):
+                defaults[k] = ensure_clash_top_groups(v, is_corp=(k.startswith("corp:") or is_c), has_us=True)
+    res = _v38_prev_init_templates(defaults, pool=pool, *args, **kwargs)
+
+    flag_key = f"v38_migrated_{p_clean}"
+    with get_db() as conn:
+        done = conn.execute("SELECT value FROM settings WHERE key=?", (flag_key,)).fetchone()
+        if not done:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (flag_key,))
+    if not done:
+        set_template("loon", build_loon_template(is_c), pool=p_clean)
+        set_template("quanx", build_quanx_template(is_c), pool=p_clean)
+        set_template("shadowrocket", build_shadowrocket_template(is_c), pool=p_clean)
+        cur_cl = get_template("clash", pool=p_clean) or ""
+        new_cl = ensure_clash_top_groups(cur_cl, is_corp=is_c, has_us=True)
+        if new_cl != cur_cl:
+            set_template("clash", new_cl, pool=p_clean)
     return res

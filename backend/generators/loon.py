@@ -4,7 +4,7 @@ Loon 生成器 v3.6 — 支持模板占位符、动态裁剪空地区策略组�
 import re
 from .common import region_label, sort_regions, node_display_name
 from rich_templates import (
-    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, PLAIN_CODE_TO_GROUP_NAME, ALL_NODE_GROUPS,
+    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, PLAIN_CODE_TO_GROUP_NAME, AUTO_NODE_GROUPS, ALL_NODE_GROUPS,
     strip_mitm_sections, build_loon_template,
 )
 
@@ -85,7 +85,7 @@ def build_nodes(nodes):
     return _build_nodes_with_names(nodes)[0]
 
 
-def _compile_loon_sections(raw_text, all_names, groups_by_region, xhs_default_region="", xhs_allowed_regions=None):
+def _compile_loon_sections(raw_text, all_names, groups_by_region, pool="personal", xhs_default_region="", xhs_allowed_regions=None):
     cleaned = strip_mitm_sections(raw_text)
     lines = cleaned.splitlines()
 
@@ -142,6 +142,11 @@ def _compile_loon_sections(raw_text, all_names, groups_by_region, xhs_default_re
 
             if gname in REGION_GROUP_MAP:
                 items = list(groups_by_region[REGION_GROUP_MAP[gname]])
+            elif gname in AUTO_NODE_GROUPS:
+                if pool == "corp" and groups_by_region.get("us"):
+                    items = list(groups_by_region["us"])
+                else:
+                    items = list(all_names) if all_names else ["DIRECT"]
             elif gname in ALL_NODE_GROUPS:
                 items = list(all_names) if all_names else ["DIRECT"]
             elif "小红书" in gname:
@@ -188,6 +193,6 @@ def generate(nodes, template=None, pool="personal", xhs_default_region="", xhs_a
     tpl = template if (template and PLACEHOLDER in template) else build_loon_template(pool == "corp")
     rendered = tpl.replace(PLACEHOLDER, node_text)
     return _compile_loon_sections(
-        rendered, all_names, groups_by_region,
+        rendered, all_names, groups_by_region, pool=pool,
         xhs_default_region=xhs_default_region, xhs_allowed_regions=xhs_allowed_regions,
     )

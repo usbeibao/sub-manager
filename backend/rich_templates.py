@@ -1,9 +1,12 @@
 """
-v3.7 全客户端无 MitM 丰富分流模板与动态策略组辅助模块。
+v3.8 全客户端无 MitM 丰富分流模板、智能自动选择 (url-test) 与策略组编排模块。
 """
 import re
 
-ICON_BASE = "https://testingcf.jsdelivr.net/gh/Orz-3/mini@master/Color"
+ICON_ORZ = "https://testingcf.jsdelivr.net/gh/Orz-3/mini@master/Color"
+ICON_QURE = "https://testingcf.jsdelivr.net/gh/Koolson/Qure@master/IconSet/Color"
+ICON_COUNTRY = "https://testingcf.jsdelivr.net/gh/erdongchanyo/icon@main/Policy-Country"
+ICON_XHS = "https://testingcf.jsdelivr.net/gh/ddgksf2013/Icon@master/qx/xiaohongshu.png"
 RULE_CDN = "https://testingcf.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/rule"
 
 CERT_SECRET_RE = re.compile(
@@ -44,11 +47,15 @@ PLAIN_CODE_TO_GROUP_NAME = {
     "uk": "英国", "de": "德国", "it": "意大利", "other": "其他",
 }
 
+AUTO_NODE_GROUPS = {"自动选择", "🚀 自动选择"}
+
 ALL_NODE_GROUPS = {
-    "手动选择", "自动选择", "手动选节点",
-    "🌐 手动选节点", "🌐 手动选择", "🚀 自动选择",
+    "手动选择", "手动选节点",
+    "🌐 手动选节点", "🌐 手动选择",
     "全球手动", "全球节点",
 }
+
+US_FILTER_REGEX = r"(?i)(🇺🇸|美国|\bUS\b|America|United\s?States)"
 
 
 def strip_mitm_sections(text: str) -> str:
@@ -91,8 +98,14 @@ def strip_mitm_sections(text: str) -> str:
     return (res + "\n") if text.endswith("\n") else res
 
 
-def reorder_clash_manual_group(yaml_text: str) -> str:
-    """将 Clash 模板中的『🌐 手动选节点 / 手动选择』固定提至第 2 个策略组（紧跟节点选择之后）。"""
+def ensure_clash_top_groups(yaml_text: str, is_corp: bool = False, has_us: bool = True) -> str:
+    """
+    确保 Clash / Stash 模板顶部策略组严格按：
+      1. 🚀 节点选择 (首项默认指向 🚀 自动选择，次项 🌐 手动选节点)
+      2. 🚀 自动选择 (url-test: 企业池有美区节点时智能锁美区优选，无美区或个人池测全节点)
+      3. 🌐 手动选节点 (select)
+    排列并保持原 YAML 缩进风格。
+    """
     if not yaml_text or "proxy-groups:" not in yaml_text:
         return yaml_text
     lines = yaml_text.splitlines()
@@ -107,46 +120,104 @@ def reorder_clash_manual_group(yaml_text: str) -> str:
 
     body = lines[pg_idx + 1:end_idx]
     starts = [i for i, ln in enumerate(body) if re.match(r"^\s*-\s+name\s*:", ln)]
-    if len(starts) < 3:
+    if len(starts) < 2:
         return yaml_text
 
     preamble = body[:starts[0]]
     blocks = []
     for idx, st in enumerate(starts):
         ed = starts[idx + 1] if idx + 1 < len(starts) else len(body)
-        blocks.append(body[st:ed])
+        blocks.append(list(body[st:ed]))
 
-    manual_pos = next(
-        (i for i, blk in enumerate(blocks) if re.search(r"name\s*:\s*['\"]?.*手动选", blk[0])),
-        -1,
-    )
-    if manual_pos <= 1:
-        return yaml_text
+    is_corp_tpl = bool(is_corp or any("小红书" in blk[0] for blk in blocks))
 
-    manual_blk = blocks.pop(manual_pos)
-    if manual_blk and manual_blk[-1].strip() != "":
-        manual_blk = manual_blk + [""]
-    blocks.insert(1, manual_blk)
+    def _gname(blk):
+        m = re.match(r"^\s*-\s+name\s*:\s*['\"]?(.+?)['\"]?\s*$", blk[0])
+        return m.group(1).strip() if m else ""
 
-    # 同步确保第 1 组（节点选择）内部候选列表中，手动选节点紧跟首位首选组排在第 2 位
+    main_pos = next((i for i, b in enumerate(blocks) if "节点选择" in _gname(b)), 0)
+    if main_pos > 0:
+        blocks.insert(0, blocks.pop(main_pos))
+
+    m_dash = re.match(r"^(\s*)-\s+name\s*:", blocks[0][0])
+    dash_ind = m_dash.group(1) if m_dash else ""
+    m_key = next((re.match(r"^(\s+)[A-Za-z0-9_-]+\s*:", ln) for ln in blocks[0][1:] if re.match(r"^\s+[A-Za-z0-9_-]+\s*:", ln)), None)
+    key_ind = m_key.group(1) if m_key else (dash_ind + "  ")
+
+    auto_pos = next((i for i, b in enumerate(blocks) if "自动选" in _gname(b)), -1)
+    filter_escaped = US_FILTER_REGEX.replace("\\", "\\\\")
+    if auto_pos < 0:
+        auto_name = "🚀 自动选择"
+        auto_blk = [
+            f"{dash_ind}- name: {auto_name}",
+            f"{key_ind}type: url-test",
+            f"{key_ind}url: http://www.gstatic.com/generate_204",
+            f"{key_ind}interval: 300",
+            f"{key_ind}tolerance: 50",
+            f"{key_ind}include-all: true",
+        ]
+        if is_corp_tpl and has_us:
+            auto_blk.append(f'{key_ind}filter: "{filter_escaped}"')
+        auto_blk.append("")
+        blocks.insert(1, auto_blk)
+    else:
+        auto_blk = blocks.pop(auto_pos)
+        auto_name = _gname(auto_blk) or "🚀 自动选择"
+        auto_blk = [ln for ln in auto_blk if not re.match(r"^\s*filter\s*:", ln)]
+        if is_corp_tpl and has_us:
+            ins_at = len(auto_blk)
+            while ins_at > 1 and auto_blk[ins_at - 1].strip() == "":
+                ins_at -= 1
+            auto_blk.insert(ins_at, f'{key_ind}filter: "{filter_escaped}"')
+        if auto_blk and auto_blk[-1].strip() != "":
+            auto_blk.append("")
+        blocks.insert(1, auto_blk)
+
+    man_pos = next((i for i, b in enumerate(blocks) if "手动选" in _gname(b)), -1)
+    manual_name = ""
+    if man_pos >= 0:
+        man_blk = blocks.pop(man_pos)
+        manual_name = _gname(man_blk)
+        if man_blk and man_blk[-1].strip() != "":
+            man_blk.append("")
+        blocks.insert(2, man_blk)
+
+    # 更新第 1 组 (🚀 节点选择) 候选列表：首项 🚀 自动选择，次项 🌐 手动选节点
     first_blk = blocks[0]
-    m_item_idx = next((i for i, ln in enumerate(first_blk) if re.match(r"^\s*-\s+.*手动选", ln)), -1)
     p_key_idx = next((i for i, ln in enumerate(first_blk) if re.match(r"^\s*proxies\s*:", ln)), -1)
-    if p_key_idx >= 0 and m_item_idx > p_key_idx + 2:
-        m_line = first_blk.pop(m_item_idx)
-        first_blk.insert(p_key_idx + 2, m_line)
+    if p_key_idx >= 0:
+        first_item_m = next(
+            (re.match(r"^(\s*-\s+)", first_blk[i]) for i in range(p_key_idx + 1, len(first_blk)) if re.match(r"^\s*-\s+", first_blk[i])),
+            None,
+        )
+        item_pfx = first_item_m.group(1) if first_item_m else f"{dash_ind}- "
+        cleaned_first = first_blk[:p_key_idx + 1]
+        tail_lines = []
+        for ln in first_blk[p_key_idx + 1:]:
+            m_it = re.match(r"^\s*-\s+['\"]?(.+?)['\"]?\s*$", ln)
+            if m_it and m_it.group(1).strip() in {auto_name, manual_name}:
+                continue
+            tail_lines.append(ln)
+        inject = [f"{item_pfx}{auto_name}"]
+        if manual_name:
+            inject.append(f"{item_pfx}{manual_name}")
+        blocks[0] = cleaned_first + inject + tail_lines
 
     rebuilt = lines[:pg_idx + 1] + preamble + [ln for blk in blocks for ln in blk] + lines[end_idx:]
     res = "\n".join(rebuilt).rstrip()
     return (res + "\n") if yaml_text.endswith("\n") else res
 
 
+def reorder_clash_manual_group(yaml_text: str) -> str:
+    return ensure_clash_top_groups(yaml_text)
+
+
 def build_loon_template(is_corp: bool) -> str:
-    """Loon 专属无重复图标模板：所有策略组不带 Emoji（由 img-url 渲染单一高清图标），#1 节点选择，#2 手动选择。"""
+    """Loon 专属模板：纯文字组名 + 28 个独立高清图标，#1 节点选择(默认自动选择) #2 自动选择 #3 手动选择。"""
     if is_corp:
-        main_order = "美国, 手动选择, 香港, 澳洲, 新加坡, 日本, 英国, 新西兰, 意大利, 德国, 韩国, 台湾, 其他"
+        main_order = "自动选择, 手动选择, 美国, 香港, 澳洲, 新加坡, 日本, 英国, 新西兰, 意大利, 德国, 韩国, 台湾, 其他"
         ai_order = "美国, 日本, 新加坡, 英国, 澳洲, 新西兰, 意大利, 德国, 韩国, 台湾, 手动选择"
-        third_group = f"小红书运营 = select, 美国, 英国, 新西兰, 意大利, img-url={ICON_BASE}/Streaming.png\n"
+        fourth_group = f"小红书运营 = select, 美国, 英国, 新西兰, 意大利, img-url={ICON_XHS}\n"
         xhs_local = (
             "DOMAIN-SUFFIX,xiaohongshu.com,小红书运营\n"
             "DOMAIN-SUFFIX,xhscdn.com,小红书运营\n"
@@ -158,7 +229,7 @@ def build_loon_template(is_corp: bool) -> str:
     else:
         main_order = "自动选择, 手动选择, 香港, 日本, 新加坡, 台湾, 韩国, 美国, 澳洲, 新西兰, 英国, 德国, 意大利, 其他, DIRECT"
         ai_order = "日本, 美国, 新加坡, 英国, 韩国, 台湾, 澳洲, 新西兰, 德国, 意大利, 节点选择"
-        third_group = f"自动选择 = url-test, 手动选择, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/Auto.png\n"
+        fourth_group = ""
         xhs_local = ""
         xhs_remote = ""
 
@@ -187,32 +258,33 @@ bypass-tun = 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/
 {{{{NODES}}}}
 
 [Proxy Group]
-节点选择 = select, {main_order}, img-url={ICON_BASE}/Global.png
-手动选择 = select, DIRECT, img-url={ICON_BASE}/Static.png
-{third_group}AI 平台 = select, {ai_order}, img-url={ICON_BASE}/OpenAI.png
-TikTok = select, {ai_order}, img-url={ICON_BASE}/TikTok.png
-电报消息 = select, 节点选择, 新加坡, 香港, 日本, 美国, img-url={ICON_BASE}/Telegram.png
-油管视频 = select, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_BASE}/YouTube.png
-奈飞与流媒体 = select, 节点选择, 美国, 香港, 新加坡, 日本, 台湾, 澳洲, img-url={ICON_BASE}/Netflix.png
-海外社媒 = select, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_BASE}/Twitter.png
-谷歌服务 = select, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_BASE}/Google.png
-PayPal = select, 美国, 节点选择, img-url={ICON_BASE}/PayPal.png
-微软服务 = select, DIRECT, 节点选择, 美国, 香港, img-url={ICON_BASE}/Microsoft.png
-苹果服务 = select, DIRECT, 节点选择, 美国, 香港, img-url={ICON_BASE}/Apple.png
-应用净化 = select, REJECT, DIRECT, img-url={ICON_BASE}/Advertising.png
-漏网之鱼 = select, 节点选择, DIRECT, img-url={ICON_BASE}/Final.png
-美国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/US.png
-香港 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/HK.png
-日本 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/JP.png
-新加坡 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/SG.png
-台湾 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/TW.png
-韩国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/KR.png
-澳洲 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/AU.png
-新西兰 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/Global.png
-英国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/UK.png
-德国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/DE.png
-意大利 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/Global.png
-其他 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_BASE}/Static.png
+节点选择 = select, {main_order}, img-url={ICON_QURE}/Proxy.png
+自动选择 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_QURE}/Auto.png
+手动选择 = select, DIRECT, img-url={ICON_QURE}/Static.png
+{fourth_group}AI 平台 = select, {ai_order}, img-url={ICON_ORZ}/OpenAI.png
+TikTok = select, {ai_order}, img-url={ICON_QURE}/TikTok.png
+电报消息 = select, 节点选择, 新加坡, 香港, 日本, 美国, img-url={ICON_QURE}/Telegram.png
+油管视频 = select, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_QURE}/YouTube.png
+奈飞与流媒体 = select, 节点选择, 美国, 香港, 新加坡, 日本, 台湾, 澳洲, img-url={ICON_QURE}/Netflix.png
+海外社媒 = select, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_QURE}/Twitter.png
+谷歌服务 = select, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_ORZ}/Google.png
+PayPal = select, 美国, 节点选择, img-url={ICON_QURE}/PayPal.png
+微软服务 = select, DIRECT, 节点选择, 美国, 香港, img-url={ICON_QURE}/Microsoft.png
+苹果服务 = select, DIRECT, 节点选择, 美国, 香港, img-url={ICON_QURE}/Apple.png
+应用净化 = select, REJECT, DIRECT, img-url={ICON_QURE}/Advertising.png
+漏网之鱼 = select, 节点选择, DIRECT, img-url={ICON_QURE}/Final.png
+美国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/US.png
+香港 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/HK.png
+日本 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/JP.png
+新加坡 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/SG.png
+台湾 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/TW.png
+韩国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/KR.png
+澳洲 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_QURE}/Australia.png
+新西兰 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_COUNTRY}/NZ.png
+英国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_ORZ}/UK.png
+德国 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_QURE}/DE.png
+意大利 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_COUNTRY}/IT.png
+其他 = url-test, DIRECT, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, img-url={ICON_QURE}/Area.png
 
 [Rule]
 {xhs_local}IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
@@ -253,11 +325,11 @@ FINAL,漏网之鱼
 
 
 def build_quanx_template(is_corp: bool) -> str:
-    """Quantumult X 完整配置模板：无重复 Emoji、#1 节点选择 #2 手动选择，包含标准空模块段。"""
+    """Quantumult X 完整 12 模块配置模板：28 个独立高清图标，#1 节点选择(默认自动选择) #2 自动选择 #3 手动选择。"""
     if is_corp:
-        main_order = "美国, 手动选择, 香港, 澳洲, 新加坡, 日本, 英国, 新西兰, 意大利, 德国, 韩国, 台湾, 其他"
+        main_order = "自动选择, 手动选择, 美国, 香港, 澳洲, 新加坡, 日本, 英国, 新西兰, 意大利, 德国, 韩国, 台湾, 其他"
         ai_order = "美国, 日本, 新加坡, 英国, 澳洲, 新西兰, 意大利, 德国, 韩国, 台湾, 手动选择"
-        third_pol = f"static=小红书运营, 美国, 英国, 新西兰, 意大利, img-url={ICON_BASE}/Streaming.png\n"
+        fourth_pol = f"static=小红书运营, 美国, 英国, 新西兰, 意大利, img-url={ICON_XHS}\n"
         xhs_rem = f"{RULE_CDN}/QuantumultX/XiaoHongShu/XiaoHongShu.list, tag=小红书运营, force-policy=小红书运营, update-interval=86400, opt-parser=false, enabled=true\n"
         xhs_loc = (
             "host-suffix, xiaohongshu.com, 小红书运营\n"
@@ -269,7 +341,7 @@ def build_quanx_template(is_corp: bool) -> str:
     else:
         main_order = "自动选择, 手动选择, 香港, 日本, 新加坡, 台湾, 韩国, 美国, 澳洲, 新西兰, 英国, 德国, 意大利, 其他, direct"
         ai_order = "日本, 美国, 新加坡, 英国, 韩国, 台湾, 澳洲, 新西兰, 德国, 意大利, 节点选择"
-        third_pol = f"url-latency-benchmark=自动选择, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/Auto.png\n"
+        fourth_pol = ""
         xhs_rem = ""
         xhs_loc = ""
 
@@ -284,32 +356,33 @@ server=223.5.5.5
 server=119.29.29.29
 
 [policy]
-static=节点选择, {main_order}, img-url={ICON_BASE}/Global.png
-static=手动选择, direct, img-url={ICON_BASE}/Static.png
-{third_pol}static=AI 平台, {ai_order}, img-url={ICON_BASE}/OpenAI.png
-static=TikTok, {ai_order}, img-url={ICON_BASE}/TikTok.png
-static=电报消息, 节点选择, 新加坡, 香港, 日本, 美国, img-url={ICON_BASE}/Telegram.png
-static=油管视频, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_BASE}/YouTube.png
-static=奈飞与流媒体, 节点选择, 美国, 香港, 新加坡, 日本, 台湾, 澳洲, img-url={ICON_BASE}/Netflix.png
-static=海外社媒, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_BASE}/Twitter.png
-static=谷歌服务, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_BASE}/Google.png
-static=PayPal, 美国, 节点选择, img-url={ICON_BASE}/PayPal.png
-static=微软服务, direct, 节点选择, 美国, 香港, img-url={ICON_BASE}/Microsoft.png
-static=苹果服务, direct, 节点选择, 美国, 香港, img-url={ICON_BASE}/Apple.png
-static=应用净化, reject, direct, img-url={ICON_BASE}/Advertising.png
-static=漏网之鱼, 节点选择, direct, img-url={ICON_BASE}/Final.png
-url-latency-benchmark=美国, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/US.png
-url-latency-benchmark=香港, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/HK.png
-url-latency-benchmark=日本, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/JP.png
-url-latency-benchmark=新加坡, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/SG.png
-url-latency-benchmark=台湾, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/TW.png
-url-latency-benchmark=韩国, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/KR.png
-url-latency-benchmark=澳洲, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/AU.png
-url-latency-benchmark=新西兰, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/Global.png
-url-latency-benchmark=英国, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/UK.png
-url-latency-benchmark=德国, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/DE.png
-url-latency-benchmark=意大利, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/Global.png
-url-latency-benchmark=其他, direct, check-interval=300, tolerance=50, img-url={ICON_BASE}/Static.png
+static=节点选择, {main_order}, img-url={ICON_QURE}/Proxy.png
+url-latency-benchmark=自动选择, direct, check-interval=300, tolerance=50, img-url={ICON_QURE}/Auto.png
+static=手动选择, direct, img-url={ICON_QURE}/Static.png
+{fourth_pol}static=AI 平台, {ai_order}, img-url={ICON_ORZ}/OpenAI.png
+static=TikTok, {ai_order}, img-url={ICON_QURE}/TikTok.png
+static=电报消息, 节点选择, 新加坡, 香港, 日本, 美国, img-url={ICON_QURE}/Telegram.png
+static=油管视频, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_QURE}/YouTube.png
+static=奈飞与流媒体, 节点选择, 美国, 香港, 新加坡, 日本, 台湾, 澳洲, img-url={ICON_QURE}/Netflix.png
+static=海外社媒, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_QURE}/Twitter.png
+static=谷歌服务, 节点选择, 美国, 香港, 日本, 新加坡, 澳洲, img-url={ICON_ORZ}/Google.png
+static=PayPal, 美国, 节点选择, img-url={ICON_QURE}/PayPal.png
+static=微软服务, direct, 节点选择, 美国, 香港, img-url={ICON_QURE}/Microsoft.png
+static=苹果服务, direct, 节点选择, 美国, 香港, img-url={ICON_QURE}/Apple.png
+static=应用净化, reject, direct, img-url={ICON_QURE}/Advertising.png
+static=漏网之鱼, 节点选择, direct, img-url={ICON_QURE}/Final.png
+url-latency-benchmark=美国, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/US.png
+url-latency-benchmark=香港, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/HK.png
+url-latency-benchmark=日本, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/JP.png
+url-latency-benchmark=新加坡, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/SG.png
+url-latency-benchmark=台湾, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/TW.png
+url-latency-benchmark=韩国, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/KR.png
+url-latency-benchmark=澳洲, direct, check-interval=300, tolerance=50, img-url={ICON_QURE}/Australia.png
+url-latency-benchmark=新西兰, direct, check-interval=300, tolerance=50, img-url={ICON_COUNTRY}/NZ.png
+url-latency-benchmark=英国, direct, check-interval=300, tolerance=50, img-url={ICON_ORZ}/UK.png
+url-latency-benchmark=德国, direct, check-interval=300, tolerance=50, img-url={ICON_QURE}/DE.png
+url-latency-benchmark=意大利, direct, check-interval=300, tolerance=50, img-url={ICON_COUNTRY}/IT.png
+url-latency-benchmark=其他, direct, check-interval=300, tolerance=50, img-url={ICON_QURE}/Area.png
 
 [server_remote]
 
@@ -403,13 +476,15 @@ FINAL,🐟 漏网之鱼"""
 
 def build_shadowrocket_template(is_corp: bool) -> str:
     if is_corp:
-        main_order = "🇺🇸 美国, 🌐 手动选节点, 🇭🇰 香港, 🇦🇺 澳洲, 🇸🇬 新加坡, 🇯🇵 日本, 🇬🇧 英国, 🇳🇿 新西兰, 🇮🇹 意大利, 🇩🇪 德国, 🇰🇷 韩国, 🇹🇼 台湾, 🌐 其他"
+        main_order = "🚀 自动选择, 🌐 手动选节点, 🇺🇸 美国, 🇭🇰 香港, 🇦🇺 澳洲, 🇸🇬 新加坡, 🇯🇵 日本, 🇬🇧 英国, 🇳🇿 新西兰, 🇮🇹 意大利, 🇩🇪 德国, 🇰🇷 韩国, 🇹🇼 台湾, 🌐 其他"
         ai_order = "🇺🇸 美国, 🇯🇵 日本, 🇸🇬 新加坡, 🇬🇧 英国, 🇦🇺 澳洲, 🇳🇿 新西兰, 🇮🇹 意大利, 🇩🇪 德国, 🇰🇷 韩国, 🇹🇼 台湾, 🌐 手动选节点"
-        third_grp = "📕 小红书运营 = select, 🇺🇸 美国, 🇬🇧 英国, 🇳🇿 新西兰, 🇮🇹 意大利\n"
+        auto_regex = "(?i)(美国|US|America)"
+        fourth_grp = "📕 小红书运营 = select, 🇺🇸 美国, 🇬🇧 英国, 🇳🇿 新西兰, 🇮🇹 意大利\n"
     else:
         main_order = "🚀 自动选择, 🌐 手动选节点, 🇭🇰 香港, 🇯🇵 日本, 🇸🇬 新加坡, 🇹🇼 台湾, 🇰🇷 韩国, 🇺🇸 美国, 🇦🇺 澳洲, 🇳🇿 新西兰, 🇬🇧 英国, 🇩🇪 德国, 🇮🇹 意大利, 🌐 其他, DIRECT"
         ai_order = "🇯🇵 日本, 🇺🇸 美国, 🇸🇬 新加坡, 🇬🇧 英国, 🇰🇷 韩国, 🇹🇼 台湾, 🇦🇺 澳洲, 🇳🇿 新西兰, 🇩🇪 德国, 🇮🇹 意大利, 🚀 节点选择"
-        third_grp = "🚀 自动选择 = url-test, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, policy-regex-filter=^(?!.*(无可用节点|过期)).*$\n"
+        auto_regex = "^(?!.*(无可用节点|过期)).*$"
+        fourth_grp = ""
 
     rules = build_shadowrocket_rules_block(is_corp)
     return f"""[General]
@@ -428,8 +503,9 @@ dns-direct-fallback-proxy = true
 
 [Proxy Group]
 🚀 节点选择 = select, {main_order}
+🚀 自动选择 = url-test, url=http://www.gstatic.com/generate_204, interval=300, tolerance=50, policy-regex-filter={auto_regex}
 🌐 手动选节点 = select, policy-regex-filter=^(?!.*(无可用节点|过期)).*$
-{third_grp}💬 Ai平台 = select, {ai_order}
+{fourth_grp}💬 Ai平台 = select, {ai_order}
 🎵 TikTok = select, {ai_order}
 📲 电报消息 = select, 🚀 节点选择, 🇸🇬 新加坡, 🇭🇰 香港, 🇯🇵 日本, 🇺🇸 美国
 📹 油管视频 = select, 🚀 节点选择, 🇺🇸 美国, 🇭🇰 香港, 🇯🇵 日本, 🇸🇬 新加坡, 🇦🇺 澳洲

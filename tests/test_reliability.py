@@ -1047,12 +1047,11 @@ class BackendTests(unittest.TestCase):
 
         # 2. 验证 Clash / Loon / QuanX / Shadowrocket 策略组第 1 组为节点选择、第 2 组为手动选择，且 Loon 组名无重复 Emoji
         cl_doc = _yaml.safe_load(self.client.get(f'/sub/{tok}/clash.yaml').data.decode())
-        self.assertEqual(cl_doc['proxy-groups'][0]['name'], '🚀 节点选择')
-        self.assertIn('手动选', cl_doc['proxy-groups'][1]['name'])
+        self.assertEqual([g['name'] for g in cl_doc['proxy-groups'][:3]], ['🚀 节点选择', '🚀 自动选择', '🌐 手动选节点'])
 
         loon_body = self.client.get(f'/sub/{tok}/loon.lcf').data.decode()
         pg_lines = [ln.split('=', 1)[0].strip() for ln in loon_body.split('[Proxy Group]', 1)[1].split('[Rule]', 1)[0].splitlines() if '=' in ln]
-        self.assertEqual(pg_lines[:2], ['节点选择', '手动选择'])
+        self.assertEqual(pg_lines[:3], ['节点选择', '自动选择', '手动选择'])
         for gname in pg_lines:
             self.assertNotIn('🚀', gname)
             self.assertNotIn('🇺🇸', gname)
@@ -1062,7 +1061,7 @@ class BackendTests(unittest.TestCase):
         for req_sec in QUANX_REQUIRED_SECTIONS:
             self.assertIn(req_sec, qx_body.lower())
         qx_pols = [ln.split(',', 1)[0].split('=', 1)[1].strip() for ln in qx_body.split('[policy]', 1)[1].split('[server_remote]', 1)[0].splitlines() if '=' in ln]
-        self.assertEqual(qx_pols[:2], ['节点选择', '手动选择'])
+        self.assertEqual(qx_pols[:3], ['节点选择', '自动选择', '手动选择'])
 
         # 4. 验证动态添加网盘下载地址 API 与 iOS App Store 纯净提示语
         r_dl = self.client.put('/api/admin/downloads', json={
@@ -1080,6 +1079,68 @@ class BackendTests(unittest.TestCase):
         guide_html = self.client.get(f'/sub/{tok}/guide').data.decode()
         self.assertIn('https://pan.example.com/nekobox.apk', guide_html)
         self.assertIn('iOS 仅限 App Store 安装', guide_html)
+
+
+
+    def test_p18_six_clients_auto_urltest_smart_corp_us_and_crisp_favicon(self):
+        import json as _json
+        import yaml as _yaml
+
+        # 企业池同时投入美国主力机与香港低延迟备用机
+        models.create_node(dict(
+            name='tff-sjc-1-Reality', type='reality', server='198.51.100.10', port=26513,
+            region='us', pool='corp', multi_user=True,
+            params=dict(uuid='u-us', pbk='a'*43, sni='gateway.icloud.com'),
+        ))
+        models.create_node(dict(
+            name='tff-hk-1-Reality', type='reality', server='198.51.100.20', port=26513,
+            region='hk', pool='corp', multi_user=True,
+            params=dict(uuid='u-hk', pbk='b'*43, sni='gateway.icloud.com'),
+        ))
+        tok = models.create_token(label='陈工', pool='corp')
+
+        # 1. Clash Verge & Stash: #1 🚀 节点选择(首项->🚀 自动选择) -> #2 🚀 自动选择 -> #3 🌐 手动选节点
+        #    且企业池 🚀 自动选择 仅测美国节点 (绝不混入香港节点防低延迟吸流)，手动选节点含美+港全部节点
+        r_cl = self.client.get(f'/sub/{tok}/clash.yaml')
+        self.assertIn('/guide', r_cl.headers.get('Profile-Web-Page-Url', ''))
+        cl = _yaml.safe_load(r_cl.data.decode())
+        self.assertEqual([g['name'] for g in cl['proxy-groups'][:3]], ['🚀 节点选择', '🚀 自动选择', '🌐 手动选节点'])
+        self.assertEqual(cl['proxy-groups'][0]['proxies'][:2], ['🚀 自动选择', '🌐 手动选节点'])
+
+        st = _yaml.safe_load(self.client.get(f'/sub/{tok}/stash.yaml').data.decode())
+        st_auto = next(g for g in st['proxy-groups'] if g['name'] == '🚀 自动选择')
+        st_man = next(g for g in st['proxy-groups'] if g['name'] == '🌐 手动选节点')
+        self.assertTrue(all('美国' in p for p in st_auto['proxies']))
+        self.assertTrue(any('香港' in p for p in st_man['proxies']))
+
+        # 2. Loon & QuanX: 默认指向自动选择，企业自动选择仅含美国节点，且图标 URL 全部独立不重样
+        loon_txt = self.client.get(f'/sub/{tok}/loon.lcf').data.decode()
+        self.assertIn('节点选择 = select, 自动选择, 手动选择', loon_txt)
+        self.assertIn('自动选择 = url-test, 美国-Reality,', loon_txt)
+        self.assertNotIn('香港-Reality', loon_txt.split('自动选择 =')[1].splitlines()[0])
+        self.assertIn('xiaohongshu.png', loon_txt)
+
+        qx_txt = self.client.get(f'/sub/{tok}/quanx.conf').data.decode()
+        self.assertIn('static=节点选择, 自动选择, 手动选择', qx_txt)
+        self.assertIn('url-latency-benchmark=自动选择, 美国-Reality,', qx_txt)
+
+        # 3. Shadowrocket & sing-box: 同样具备 🚀 自动选择 并排在第 2 位、作为 🚀 节点选择 首选
+        sr_txt = self.client.get(f'/sub/{tok}/shadowrocket.conf').data.decode()
+        self.assertIn('🚀 节点选择 = select, 🚀 自动选择, 🌐 手动选节点', sr_txt)
+        self.assertIn('🚀 自动选择 = url-test,', sr_txt)
+
+        sb = _json.loads(self.client.get(f'/sub/{tok}/singbox.json').data.decode())
+        sb_main = next(o for o in sb['outbounds'] if o.get('tag') == '🚀 节点选择')
+        sb_auto = next(o for o in sb['outbounds'] if o.get('tag') == '🚀 自动选择')
+        self.assertEqual(sb_main['outbounds'][0], '🚀 自动选择')
+        self.assertEqual(sb_auto['type'], 'urltest')
+        self.assertTrue(all('美国' in p for p in sb_auto['outbounds']))
+
+        # 4. 引导页 Favicon 已补齐完整星枢棱镜路径与 128px Canvas 绘制 (不再是纯色黑块)
+        gd = self.client.get(f'/sub/{tok}/guide').data.decode()
+        self.assertIn('drawGuideFavicon()', gd)
+        self.assertIn('/sub/favicon.svg?v=3.8.1', gd)
+        self.assertEqual(self.client.get('/sub/favicon.svg').status_code, 200)
 
 
 class ScriptTests(unittest.TestCase):

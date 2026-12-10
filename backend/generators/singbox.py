@@ -285,11 +285,44 @@ def generate(*args, **kwargs):
     try:
         doc = _json.loads(raw)
         obs = doc.get("outbounds") or []
-        i_main = next((i for i, o in enumerate(obs) if o.get("tag") == "🚀 节点选择"), -1)
-        i_man = next((i for i, o in enumerate(obs) if "手动选" in str(o.get("tag") or "")), -1)
-        if i_main >= 0 and i_man > i_main + 1:
-            man_obj = obs.pop(i_man)
-            obs.insert(i_main + 1, man_obj)
+        is_corp = (kwargs.get("pool") == "corp") or (len(args) >= 2 and args[1] == "corp") or any(o.get("tag") == "📕 小红书运营" for o in obs)
+        all_proxy_tags = [o["tag"] for o in obs if o.get("tag") and o.get("type") not in ("selector", "urltest", "direct", "block", "dns")]
+        import re as _re
+        us_tags = [t for t in all_proxy_tags if _re.search(r"(?i)(美国|🇺🇸|\bUS\b|America)", t)]
+        auto_targets = us_tags if (is_corp and us_tags) else all_proxy_tags
+
+        main_ob = next((o for o in obs if o.get("tag") == "🚀 节点选择"), None)
+        if main_ob is not None and auto_targets:
+            auto_ob = next((o for o in obs if o.get("tag") == "🚀 自动选择"), None)
+            if auto_ob is None:
+                auto_ob = {
+                    "type": "urltest",
+                    "tag": "🚀 自动选择",
+                    "outbounds": auto_targets,
+                    "url": "https://cp.cloudflare.com/generate_204",
+                    "interval": "5m",
+                    "tolerance": 50,
+                }
+                obs.append(auto_ob)
+            else:
+                auto_ob["outbounds"] = auto_targets
+
+            man_ob = next((o for o in obs if "手动选" in str(o.get("tag") or "")), None)
+            man_tag = man_ob["tag"] if man_ob else ""
+
+            head = ["🚀 自动选择"] + ([man_tag] if man_tag else [])
+            rest = [x for x in (main_ob.get("outbounds") or []) if x not in head]
+            main_ob["outbounds"] = head + rest
+            if "default" in main_ob:
+                main_ob["default"] = "🚀 自动选择"
+
+            obs.remove(auto_ob)
+            if man_ob is not None:
+                obs.remove(man_ob)
+            i_main = obs.index(main_ob)
+            obs.insert(i_main + 1, auto_ob)
+            if man_ob is not None:
+                obs.insert(i_main + 2, man_ob)
             return _json.dumps(doc, ensure_ascii=False, indent=2)
     except Exception:
         pass

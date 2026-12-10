@@ -208,5 +208,13 @@ def create_app():
 
 app = create_app()
 
+
+
+@app.after_request
+def v381_nocache_html(resp):
+    if request.path == "/" and "text/html" in (resp.headers.get("Content-Type") or ""):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 8000)), debug=False)

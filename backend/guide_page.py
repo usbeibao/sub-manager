@@ -94,7 +94,7 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
   }} catch (e) {{}}
 }})();
 </script>
-<link id="gd-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23141b2d'/%3E%3C/svg%3E">
+<link id="gd-favicon" rel="icon" type="image/svg+xml" href="/sub/favicon.svg?v=3.8.1">
 <script src="/vendor/qrcode.js?v=1.0" defer></script>
 <style>
 :root{{
@@ -120,7 +120,7 @@ body{{background-color:var(--bg);background-image:var(--aurora);background-repea
 .notice-bar{{background:rgba(14,165,233,.11);border:1px solid rgba(14,165,233,.32);color:var(--fg);padding:11px 14px;border-radius:12px;margin-bottom:14px;font-size:12.5px;display:none}}
 .hero{{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 6px 24px rgba(0,0,0,.08)}}
 .hero-top{{display:flex;justify-content:space-between;align-items:center;gap:10px}}
-.brand{{display:flex;align-items:center;gap:10px}}
+.brand{{display:flex;align-items:center;gap:10px;min-width:0;flex:1}}
 .title{{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
 .pill{{font-size:11.5px;padding:3px 10px;border-radius:999px;background:rgba(16,185,129,.14);color:var(--accent);font-weight:600}}
 .pill.corp{{background:rgba(37,99,235,.12);color:var(--blue)}}
@@ -167,7 +167,7 @@ body{{background-color:var(--bg);background-image:var(--aurora);background-repea
   <div class="hero">
     <div class="hero-top">
       <div class="brand">
-        <svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><rect width="64" height="64" rx="16" fill="#141b2d"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="#10b981" stroke-width="4" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="#10b981"/><circle cx="42" cy="18" r="4" fill="#0ea5e9"/><circle cx="42" cy="46" r="4" fill="#0ea5e9"/></svg>
+        <svg width="36" height="36" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;border-radius:10px;box-shadow:0 4px 12px rgba(16,185,129,.24)"><defs><linearGradient id="gdbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10b981"/><stop offset="55%" stop-color="#0d9488"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#gdbg)"/><rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.8" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5"/><path d="M16 32L43 16v32L16 32z" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="16" cy="32" r="6" fill="#fff"/><circle cx="43" cy="16" r="5.2" fill="#fff"/><circle cx="43" cy="48" r="5.2" fill="#fff"/><path d="M51 9.5l1.7 3.8 3.8 1.7-3.8 1.7-1.7 3.8-1.7-3.8-3.8-1.7 3.8-1.7z" fill="#fff"/></svg>
         <div>
           <div class="title"><span id="subTitle"></span><span id="deptPill" class="pill corp" style="display:none"></span></div>
           <span class="pill" id="statusPill">订阅有效 · 导入即用</span>
@@ -389,6 +389,20 @@ function fmtBytes(b){
 function b64Std(s){
   return btoa(unescape(encodeURIComponent(s)));
 }
+function drawGuideFavicon(){
+  try{
+    const iconUrl = '/sub/favicon.svg?v=3.8.1';
+    document.querySelectorAll("link[rel*='icon']").forEach(el => el.remove());
+    ['icon', 'shortcut icon'].forEach((rel, idx) => {
+      const lk = document.createElement('link');
+      if(idx === 0) lk.id = 'gd-favicon';
+      lk.rel = rel;
+      lk.type = 'image/svg+xml';
+      lk.href = iconUrl;
+      document.head.appendChild(lk);
+    });
+  }catch(e){}
+}
 function renderGuideThemeBtn(){
   const cur = localStorage.getItem('sm_guide_theme') || 'system';
   const btn = document.getElementById('themeBtn');
@@ -401,7 +415,7 @@ function cycleGuideTheme(){
   localStorage.setItem('sm_guide_theme', next);
   if(next==='system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', next);
-  renderGuideThemeBtn();
+  renderGuideThemeBtn(); drawGuideFavicon();
 }
 function showToast(msg){
   const t=document.getElementById('toast');
