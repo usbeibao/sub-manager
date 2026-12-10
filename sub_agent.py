@@ -10,6 +10,8 @@
 """
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import copy
 import decimal
 import fcntl
@@ -31,7 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "3.3"
+VERSION = "3.4"
 DEFAULT_ENV_FILE = Path("/etc/sub-agent/agent.env")
 DEFAULT_STATE_DIR = Path("/var/lib/sub-agent")
 SERVICE_NAME = "sub-agent.service"
@@ -65,6 +67,23 @@ API_PORT="10085"
 SHAPER_PORT="10086"
 SYNC_INTERVAL="60"
 """
+
+
+SSRF_PRIVATE_CIDRS = [
+    "127.0.0.1/32", "10.0.0.0/8", "172.16.0.0/12",
+    "192.168.0.0/16", "100.64.0.0/10", "fc00::/7", "fe80::/10",
+]
+
+
+@contextmanager
+def agent_flock(lock_path: Path = Path("/run/sub-agent.lock")):
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a") as lk:
+        fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lk.fileno(), fcntl.LOCK_UN)
 
 
 def parse_rate_bps(value, default_mbps=2):
@@ -216,6 +235,26 @@ def strip_agent_artifacts(doc: dict) -> dict:
     return clean
 
 
+def _managed_auth_inbounds(inbounds: list) -> list:
+    forwarded_loopback_ports = {
+        int(ib["settings"]["port"])
+        for ib in inbounds
+        if is_public_inbound(ib)
+        and str(ib.get("protocol") or "").lower() == "dokodemo-door"
+        and str(ib.get("settings", {}).get("port") or "").isdigit()
+    }
+    selected = []
+    for ib in inbounds:
+        if ib.get("tag") == "sm-api-in":
+            continue
+        ib_port = int(ib.get("port")) if str(ib.get("port") or "").isdigit() else 0
+        if not is_public_inbound(ib) and ib_port not in forwarded_loopback_ports:
+            continue
+        if str(ib.get("protocol") or "").lower() in ("vless", "vmess", "trojan"):
+            selected.append(ib)
+    return selected
+
+
 def transform_xray_config(
     base_doc: dict,
     users: list,
@@ -227,13 +266,7 @@ def transform_xray_config(
     shaper_secret: str = "sm-local-secret",
     keep_static_clients: bool = True,
 ) -> dict:
-    """
-    在保留原配置路由与非受管入站的前提下，幂等生成候选 Xray 配置：
-      - rules[0] 强制放置 sm-api-in -> sm-api (避免被 127.0.0.1/32 -> blackhole SSRF 规则误杀)；
-      - 限速员工规则置于全部 blackhole 安全规则之后、所有 direct/proxy 放行规则之前 (防止 googlevideo.com 等域名规则旁路限速)。
-    """
     doc = strip_agent_artifacts(base_doc)
-
     if "stats" not in doc:
         doc["stats"] = {}
         doc["_sm_added_stats"] = True
@@ -246,73 +279,41 @@ def transform_xray_config(
         lv_obj = levels.setdefault(lv, {})
         lv_obj["statsUserUplink"] = True
         lv_obj["statsUserDownlink"] = True
+        lv_obj["statsUserOnline"] = True
 
-    doc["api"] = {
-        "tag": "sm-api",
-        "services": ["HandlerService", "StatsService"],
-    }
+    doc["api"] = {"tag": "sm-api", "services": ["HandlerService", "StatsService", "RoutingService"]}
 
-    # 1. 注入受管员工客户端 + 本地 gRPC API 入站 (支持公网直连与 dokodemo-door 本机回环前置)
     inbounds = doc.setdefault("inbounds", [])
-    forwarded_loopback_ports = {
-        int(ib["settings"]["port"])
-        for ib in inbounds
-        if is_public_inbound(ib)
-        and str(ib.get("protocol") or "").lower() == "dokodemo-door"
-        and str(ib.get("settings", {}).get("port") or "").isdigit()
-    }
-    for ib in inbounds:
-        ib_port = int(ib.get("port")) if str(ib.get("port") or "").isdigit() else 0
-        if not is_public_inbound(ib) and ib_port not in forwarded_loopback_ports:
-            continue
+    auth_inbounds = _managed_auth_inbounds(inbounds)
+    all_tagged = bool(auth_inbounds) and all(bool(ib.get("tag")) for ib in auth_inbounds)
+    managed_ib_tags = [ib["tag"] for ib in auth_inbounds] if all_tagged else []
+
+    for ib in auth_inbounds:
         proto = str(ib.get("protocol") or "").lower()
-        if proto not in ("vless", "vmess", "trojan"):
-            continue
         settings = ib.setdefault("settings", {})
         orig_clients = settings.get("clients") or []
         static_clients = [c for c in orig_clients if not str(c.get("email") or "").endswith("@corp.sub")]
         seed = static_clients[0] if static_clients else {}
         net = str(ib.get("streamSettings", {}).get("network") or "tcp").lower()
-        if net in ("tcp", "raw"):
-            seed_flow = seed.get("flow", "xtls-rprx-vision" if ib.get("streamSettings", {}).get("security") == "reality" else "")
-        else:
-            # XHTTP / WS / gRPC 严禁携带 xtls-rprx-vision flow
-            seed_flow = "" 
+        seed_flow = seed.get("flow", "xtls-rprx-vision" if ib.get("streamSettings", {}).get("security") == "reality" else "") if net in ("tcp", "raw") else ""
 
         kept = list(static_clients) if keep_static_clients else []
         seen_ids = {c.get("id") or c.get("password") for c in kept if (c.get("id") or c.get("password"))}
-
         for u in users:
             email = u["email"]
-            if proto == "vless":
-                if u["uuid"] in seen_ids:
-                    continue
+            if proto == "vless" and u["uuid"] not in seen_ids:
                 entry = {"id": u["uuid"], "email": email, "level": 0}
                 if seed_flow:
                     entry["flow"] = seed_flow
-                kept.append(entry)
-                seen_ids.add(u["uuid"])
-            elif proto == "vmess":
-                if u["uuid"] in seen_ids:
-                    continue
-                kept.append({"id": u["uuid"], "alterId": 0, "email": email, "level": 0})
-                seen_ids.add(u["uuid"])
-            elif proto == "trojan":
-                if u["password"] in seen_ids:
-                    continue
-                kept.append({"password": u["password"], "email": email, "level": 0})
-                seen_ids.add(u["password"])
+                kept.append(entry); seen_ids.add(u["uuid"])
+            elif proto == "vmess" and u["uuid"] not in seen_ids:
+                kept.append({"id": u["uuid"], "alterId": 0, "email": email, "level": 0}); seen_ids.add(u["uuid"])
+            elif proto == "trojan" and u["password"] not in seen_ids:
+                kept.append({"password": u["password"], "email": email, "level": 0}); seen_ids.add(u["password"])
         settings["clients"] = kept
 
-    inbounds.append({
-        "listen": "127.0.0.1",
-        "port": int(api_port),
-        "protocol": "dokodemo-door",
-        "tag": "sm-api-in",
-        "settings": {"address": "127.0.0.1"},
-    })
+    inbounds.append({"listen": "127.0.0.1", "port": int(api_port), "protocol": "dokodemo-door", "tag": "sm-api-in", "settings": {"address": "127.0.0.1"}})
 
-    # 2. 注入黑洞兜底与超额员工专属本地 SOCKS5 限速出站
     outbounds = doc.setdefault("outbounds", [])
     bh_tag = next((o.get("tag") for o in outbounds if str(o.get("protocol", "")).lower() in ("blackhole", "block") and o.get("tag")), None)
     if not bh_tag:
@@ -323,35 +324,17 @@ def transform_xray_config(
     for u in throttled_users:
         tid = u["token_id"]
         outbounds.append({
-            "tag": f"sm-thr-{tid}",
-            "protocol": "socks",
-            "settings": {
-                "servers": [{
-                    "address": "127.0.0.1",
-                    "port": int(shaper_port),
-                    "users": [{"user": f"u{tid}", "pass": shaper_secret}],
-                }]
-            },
+            "tag": f"sm-thr-{tid}", "protocol": "socks",
+            "settings": {"servers": [{"address": "127.0.0.1", "port": int(shaper_port), "users": [{"user": f"u{tid}", "pass": shaper_secret}]}]},
         })
 
-    # 3. 编排 5 层零绕过路由规则顺序:
-    #    [0] 本地统计 API -> [1] 硬安全黑洞 (SSRF/BT/SMTP/目标IP黑名单)
-    #    -> [2] 域名白名单 (超额员工走各自限速桶, 正常员工走直连, 防白名单绕过限速!)
-    #    -> [3] 域名黑名单与防全局回国流量 -> [4] 超额员工兜底限速桶 -> [5] 原有常规出站规则
     routing = doc.setdefault("routing", {})
     orig_rules = list(routing.get("rules") or [])
     api_rule = {"type": "field", "ruleTag": "sm-rule-api", "inboundTag": ["sm-api-in"], "outboundTag": "sm-api"}
-
-    default_direct_tag = next(
-        (o.get("tag") for o in outbounds if str(o.get("protocol", "")).lower() in ("freedom", "direct") and o.get("tag")),
-        "direct",
-    )
+    default_direct_tag = next((o.get("tag") for o in outbounds if str(o.get("protocol", "")).lower() in ("freedom", "direct") and o.get("tag")), "direct")
 
     insert_pos = 0
-    has_bt_block = False
     for idx, r in enumerate(orig_rules):
-        if "bittorrent" in (r.get("protocol") or []):
-            has_bt_block = True
         if r.get("outboundTag") == bh_tag:
             insert_pos = idx + 1
         else:
@@ -363,57 +346,67 @@ def transform_xray_config(
     hard_block_ips = list(eff.get("hard_block_ips") or [])
     cn_return_ips = list(eff.get("cn_return_ips") or [])
 
-    injected = []
-    if eff.get("block_bt", True) and not has_bt_block:
-        injected.append({"type": "field", "ruleTag": "sm-rule-bt", "protocol": ["bittorrent"], "outboundTag": bh_tag})
+    def _mk_rule(rtag: str, **kwargs) -> dict:
+        r = {"type": "field", "ruleTag": rtag}
+        if managed_ib_tags:
+            r["inboundTag"] = list(managed_ib_tags)
+        r.update(kwargs)
+        return r
+
+    injected = [_mk_rule("sm-rule-ssrf", ip=list(SSRF_PRIVATE_CIDRS), outboundTag=bh_tag)]
+    if eff.get("block_bt", True):
+        injected.append(_mk_rule("sm-rule-bt", protocol=["bittorrent"], outboundTag=bh_tag))
     if eff.get("block_smtp", True):
-        injected.append({"type": "field", "ruleTag": "sm-rule-smtp", "port": "25,465,587", "outboundTag": bh_tag})
+        injected.append(_mk_rule("sm-rule-smtp", port="25,465,587", outboundTag=bh_tag))
     if hard_block_ips:
-        injected.append({"type": "field", "ruleTag": "sm-rule-block-ip", "ip": hard_block_ips, "outboundTag": bh_tag})
+        injected.append(_mk_rule("sm-rule-block-ip", ip=hard_block_ips, outboundTag=bh_tag))
 
     if throttled_users:
-        thr_emails = [u["email"] for u in throttled_users]
-        # 阻断超额用户的 UDP 443 (QUIC)，确保其访问白名单或普通站点均走 TCP 接受令牌桶精准限速
-        injected.append({
-            "type": "field",
-            "ruleTag": "sm-rule-thr-quic",
-            "user": thr_emails,
-            "network": "udp",
-            "port": "443",
-            "outboundTag": bh_tag,
-        })
+        injected.append(_mk_rule("sm-rule-thr-quic", user=[u["email"] for u in throttled_users], network="udp", port="443", outboundTag=bh_tag))
 
     if allow_domains:
         for u in throttled_users:
-            injected.append({
-                "type": "field",
-                "ruleTag": f"sm-rule-allow-thr-{u['token_id']}",
-                "user": [u["email"]],
-                "domain": allow_domains,
-                "outboundTag": f"sm-thr-{u['token_id']}",
-            })
-        injected.append({
-            "type": "field",
-            "ruleTag": "sm-rule-allow-direct",
-            "domain": allow_domains,
-            "outboundTag": default_direct_tag,
-        })
+            injected.append(_mk_rule(f"sm-rule-allow-thr-{u['token_id']}", user=[u["email"]], domain=allow_domains, outboundTag=f"sm-thr-{u['token_id']}"))
+        injected.append(_mk_rule("sm-rule-allow-direct", domain=allow_domains, outboundTag=default_direct_tag))
 
     if block_domains:
-        injected.append({"type": "field", "ruleTag": "sm-rule-block-dom", "domain": block_domains, "outboundTag": bh_tag})
+        injected.append(_mk_rule("sm-rule-block-dom", domain=block_domains, outboundTag=bh_tag))
     if cn_return_ips:
-        injected.append({"type": "field", "ruleTag": "sm-rule-block-cnip", "ip": cn_return_ips, "outboundTag": bh_tag})
+        injected.append(_mk_rule("sm-rule-block-cnip", ip=cn_return_ips, outboundTag=bh_tag))
 
     for u in throttled_users:
-        injected.append({
-            "type": "field",
-            "ruleTag": f"sm-rule-thr-{u['token_id']}",
-            "user": [u["email"]],
-            "outboundTag": f"sm-thr-{u['token_id']}",
-        })
+        injected.append(_mk_rule(f"sm-rule-thr-{u['token_id']}", user=[u["email"]], outboundTag=f"sm-thr-{u['token_id']}"))
 
     routing["rules"] = [api_rule] + orig_rules[:insert_pos] + injected + orig_rules[insert_pos:]
     return doc
+
+
+def core_skeleton_doc(doc: dict) -> dict:
+    sk = copy.deepcopy(doc)
+    for ib in _managed_auth_inbounds(sk.get("inbounds", [])):
+        clients = ib.get("settings", {}).get("clients")
+        if isinstance(clients, list):
+            ib["settings"]["clients"] = [c for c in clients if not str(c.get("email") or "").endswith("@corp.sub")]
+    sk["outbounds"] = [o for o in sk.get("outbounds", []) if not str(o.get("tag") or "").startswith("sm-thr-")]
+    if isinstance(sk.get("routing"), dict) and isinstance(sk["routing"].get("rules"), list):
+        sk["routing"]["rules"] = [r for r in sk["routing"]["rules"] if not (str(r.get("ruleTag") or "").startswith("sm-rule-") and r.get("ruleTag") != "sm-rule-api")]
+    return sk
+
+
+def dynamic_rules_list(doc: dict) -> list:
+    return [copy.deepcopy(r) for r in ((doc.get("routing") or {}).get("rules") or []) if str(r.get("ruleTag") or "").startswith("sm-rule-") and r.get("ruleTag") != "sm-rule-api"]
+
+
+def dynamic_rules_fingerprint(doc: dict) -> str:
+    norm = []
+    for r in dynamic_rules_list(doc):
+        r.pop("ruleTag", None)
+        norm.append(r)
+    return canonical_hash(norm)
+
+
+def client_cred_fingerprint(c: dict) -> str:
+    return f"{c.get('id','')}|{c.get('password','')}|{c.get('flow','')}|{c.get('level',0)}"
 
 
 def extract_corp_nodes(doc: dict, server_addr: str, node_name: str, region: str, pool: str = "corp") -> list:
@@ -947,6 +940,86 @@ class NicDeltaTracker:
         return {"iface": iface, "rx": max(0, d_rx), "tx": max(0, d_tx)}
 
 
+def probe_xray_api_capabilities(xray_bin: str) -> set[str]:
+    text = ""
+    for args in ([xray_bin, "help", "api"], [xray_bin, "api"]):
+        try:
+            proc = subprocess.run(args, capture_output=True, text=True, timeout=5)
+            text += "\n" + (proc.stdout or "") + "\n" + (proc.stderr or "")
+        except Exception:
+            continue
+    low = text.lower()
+    known = ("adu", "rmu", "ado", "rmo", "adrules", "rmrules", "statsonline", "statsonlineiplist")
+    return {k for k in known if re.search(rf"\b{k}\b", low)}
+
+
+def query_xray_online_ips_for_tids(xray_bin: str, api_port: int, tids: list[int], has_ip_cmd: bool) -> list[dict]:
+    if not tids:
+        return []
+    if not has_ip_cmd:
+        return [{"token_id": tid, "ips": []} for tid in tids]
+    server = f"127.0.0.1:{api_port}"
+
+    def _one(tid: int):
+        try:
+            proc = subprocess.run([xray_bin, "api", "statsonlineiplist", "-s", server, "-email", f"u{tid}@corp.sub"],
+                                  capture_output=True, text=True, timeout=5)
+            if proc.returncode != 0:
+                return tid, []
+            data = json.loads((proc.stdout or "").strip() or "{}")
+            clean_ips = []
+            if isinstance(data.get("ips"), dict):
+                for ip_k in data["ips"].keys():
+                    try:
+                        ip_obj = ipaddress.ip_address(str(ip_k).strip().split("%")[0])
+                        if not ip_obj.is_loopback:
+                            clean_ips.append(str(ip_obj))
+                    except ValueError:
+                        continue
+            return tid, clean_ips
+        except Exception:
+            return tid, []
+
+    if len(tids) <= 1:
+        pairs = [_one(t) for t in tids]
+    else:
+        with ThreadPoolExecutor(max_workers=min(4, len(tids))) as pool:
+            pairs = list(pool.map(_one, tids))
+    return [{"token_id": tid, "ips": ips} for tid, ips in pairs]
+
+
+def get_service_proc_sig(service: str) -> str:
+    try:
+        out = subprocess.run(["systemctl", "show", service, "-p", "ActiveState", "-p", "MainPID", "-p", "ExecMainStartTimestampMonotonic"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return ""
+    if "ActiveState=active" not in out:
+        return ""
+    m_pid = re.search(r"^MainPID=(\d+)$", out, re.M)
+    if not m_pid or int(m_pid.group(1)) <= 1:
+        return ""
+    m_ts = re.search(r"^ExecMainStartTimestampMonotonic=(\d+)$", out, re.M)
+    return f"{m_pid.group(1)}:{m_ts.group(1) if m_ts else '0'}"
+
+
+def build_mem_state_from_doc(doc: dict, proc_sig: str) -> dict:
+    users_by_ib = {}
+    for ib in _managed_auth_inbounds(doc.get("inbounds", [])):
+        if ib.get("tag"):
+            users_by_ib[ib["tag"]] = {
+                c["email"]: client_cred_fingerprint(c)
+                for c in (ib.get("settings", {}).get("clients") or [])
+                if str(c.get("email") or "").endswith("@corp.sub")
+            }
+    return {
+        "proc_sig": proc_sig, "gen": 0, "users_by_ib": users_by_ib,
+        "out_tags": [o["tag"] for o in doc.get("outbounds", []) if str(o.get("tag") or "").startswith("sm-thr-")],
+        "rule_tags": [r["ruleTag"] for r in dynamic_rules_list(doc)],
+        "rules_fp": dynamic_rules_fingerprint(doc),
+    }
+
+
 class AgentController:
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -954,9 +1027,19 @@ class AgentController:
         self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.secret_file = self.state_dir / "shaper.secret"
         self.orig_backup = self.state_dir / "original-config.json"
-        self.pending_stats = {}  # {token_id: {"up": int, "down": int}} 网络闪断暂存队列
+        self.runtime_file = self.state_dir / "runtime_state.json"
+        self.pending_stats = {}
+        self.pending_online = {}
+        self.last_online_tids = set()
         self.nic_tracker = NicDeltaTracker(self.state_dir / "nic_state.json", cfg.get("NIC_INTERFACE", ""))
         self.pending_nic = {"iface": "", "rx": 0, "tx": 0}
+        self._api_caps = None
+        self.last_reload_mode = ""
+
+    def api_caps(self) -> set[str]:
+        if self._api_caps is None:
+            self._api_caps = probe_xray_api_capabilities(self.cfg["XRAY_BIN"])
+        return self._api_caps
 
     def get_shaper_secret(self) -> str:
         if self.secret_file.is_file():
@@ -972,13 +1055,11 @@ class AgentController:
         if not p.is_file():
             raise FileNotFoundError(f"找不到 Xray 配置文件: {p}")
         raw_bytes = p.read_bytes()
-        doc = json.loads(strip_json_comments(raw_bytes.decode("utf-8")))
-        return p, raw_bytes, doc
+        return p, raw_bytes, json.loads(strip_json_comments(raw_bytes.decode("utf-8")))
 
     def ensure_original_backup(self, raw_bytes: bytes, doc: dict):
-        has_sm = doc.get("api", {}).get("tag") == "sm-api"
         if not self.orig_backup.exists():
-            if has_sm:
+            if doc.get("api", {}).get("tag") == "sm-api":
                 cleaned = (json.dumps(strip_agent_artifacts(doc), indent=2, ensure_ascii=False) + "\n").encode("utf-8")
                 atomic_write_preserve(self.orig_backup, cleaned)
             else:
@@ -990,94 +1071,172 @@ class AgentController:
         pool_val = "corp" if self.cfg.get("NODE_POOL") != "personal" else "personal"
         nodes = extract_corp_nodes(doc, server_addr, self.cfg["NODE_NAME"], self.cfg["NODE_REGION"], pool=pool_val)
         if not nodes:
-            raise RuntimeError(f"未在 {self.cfg['XRAY_CONFIG']} 中发现对外公网 REALITY 入站")
-        payload = {
-            "sync_version": 1,
-            "source_id": self.cfg["SOURCE_ID"],
-            "mode": "snapshot",
-            "pool": pool_val,
-            "multi_user": True,
-            "nodes": nodes,
-        }
-        res = http_json("POST", f"{self.cfg['SUB_API']}/api/nodes/push", self.cfg["PUSH_TOKEN"], payload)
-        print(f"✓ 已推送 {len(nodes)} 个企业节点至面板 [🏢 企业] 空间 (source_id={self.cfg['SOURCE_ID']})")
+            raise RuntimeError(f"未在 {self.cfg['XRAY_CONFIG']} 中发现对外公网受管入站")
+        res = http_json("POST", f"{self.cfg['SUB_API']}/api/nodes/push", self.cfg["PUSH_TOKEN"], {
+            "sync_version": 1, "source_id": self.cfg["SOURCE_ID"], "mode": "snapshot",
+            "pool": pool_val, "multi_user": True, "nodes": nodes,
+        })
+        print(f"✓ 已推送 {len(nodes)} 个节点至面板 [{pool_val}] 空间 (source_id={self.cfg['SOURCE_ID']})")
         return res
 
     def _collect_and_merge_stats(self, live_doc: dict):
-        if live_doc.get("api", {}).get("tag") == "sm-api":
-            delta = query_xray_user_stats(self.cfg["XRAY_BIN"], int(self.cfg["API_PORT"]), reset=True)
-            for tid, pair in delta.items():
-                cur = self.pending_stats.setdefault(tid, {"up": 0, "down": 0})
-                cur["up"] += pair["up"]
-                cur["down"] += pair["down"]
+        if live_doc.get("api", {}).get("tag") != "sm-api":
+            return
+        api_port = int(self.cfg["API_PORT"])
+        delta = query_xray_user_stats(self.cfg["XRAY_BIN"], api_port, reset=True)
+        for tid, pair in delta.items():
+            cur = self.pending_stats.setdefault(tid, {"up": 0, "down": 0})
+            cur["up"] += pair["up"]; cur["down"] += pair["down"]
+
+        probe_tids = sorted(set(delta.keys()) | self.last_online_tids)
+        probed = query_xray_online_ips_for_tids(self.cfg["XRAY_BIN"], api_port, probe_tids, "statsonlineiplist" in self.api_caps())
+        still_online = set()
+        for row in probed:
+            tid, ips = row["token_id"], row["ips"]
+            if ips or (tid in delta):
+                still_online.add(tid)
+                self.pending_online.setdefault(tid, set()).update(ips)
+        self.last_online_tids = still_online
+
+    def _load_runtime_state(self, live_doc: dict, proc_sig: str) -> dict:
+        if self.runtime_file.is_file():
+            try:
+                st = json.loads(self.runtime_file.read_text(encoding="utf-8"))
+                if isinstance(st, dict) and st.get("proc_sig") == proc_sig:
+                    return st
+            except Exception:
+                pass
+        return build_mem_state_from_doc(live_doc, proc_sig)
+
+    def _save_runtime_state(self, state: dict):
+        atomic_write_preserve(self.runtime_file, (json.dumps(state, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    def _try_hot_apply(self, live_doc: dict, candidate: dict, proc_sig: str) -> bool:
+        if not proc_sig or not ({"adu", "rmu", "ado", "rmo", "adrules", "rmrules"} <= self.api_caps()):
+            return False
+        auth_ibs = _managed_auth_inbounds(candidate.get("inbounds", []))
+        if not auth_ibs or not all(bool(ib.get("tag")) for ib in auth_ibs):
+            return False
+        if canonical_hash(core_skeleton_doc(live_doc)) != canonical_hash(core_skeleton_doc(candidate)):
+            return False
+
+        mem = self._load_runtime_state(live_doc, proc_sig)
+        xray_bin, server = self.cfg["XRAY_BIN"], f"127.0.0.1:{int(self.cfg['API_PORT'])}"
+
+        with tempfile.TemporaryDirectory(prefix="sub-agent-hot-") as td:
+            td_p = Path(td)
+            new_users_by_ib = {}
+            for ib in auth_ibs:
+                tag = ib["tag"]
+                old_u = mem.get("users_by_ib", {}).get(tag, {})
+                corp_clients = [c for c in (ib.get("settings", {}).get("clients") or []) if str(c.get("email") or "").endswith("@corp.sub")]
+                new_u = {c["email"]: client_cred_fingerprint(c) for c in corp_clients}
+                rm_emails = [em for em, fp in old_u.items() if new_u.get(em) != fp]
+                add_clients = [c for c in corp_clients if old_u.get(c["email"]) != new_u[c["email"]]]
+
+                for i in range(0, len(rm_emails), 50):
+                    batch = rm_emails[i:i + 50]
+                    p_rm = subprocess.run([xray_bin, "api", "rmu", "-s", server, "-tag", tag, *batch], capture_output=True, text=True, timeout=10)
+                    if p_rm.returncode != 0:
+                        if "not found" in ((p_rm.stderr or p_rm.stdout or "").lower()):
+                            for em in batch:
+                                p1 = subprocess.run([xray_bin, "api", "rmu", "-s", server, "-tag", tag, em], capture_output=True, text=True, timeout=8)
+                                if p1.returncode != 0 and "not found" not in ((p1.stderr or p1.stdout or "").lower()):
+                                    return False
+                        else:
+                            return False
+                if add_clients:
+                    ib_copy = copy.deepcopy(ib); ib_copy["settings"]["clients"] = add_clients
+                    adu_file = td_p / f"adu_{tag}.json"
+                    adu_file.write_text(json.dumps({"inbounds": [ib_copy]}, ensure_ascii=False), encoding="utf-8")
+                    if subprocess.run([xray_bin, "api", "adu", "-s", server, str(adu_file)], capture_output=True, text=True, timeout=10).returncode != 0:
+                        return False
+                new_users_by_ib[tag] = new_u
+
+            old_outs = set(mem.get("out_tags") or [])
+            cand_thr_outs = [o for o in candidate.get("outbounds", []) if str(o.get("tag") or "").startswith("sm-thr-")]
+            new_outs = {o["tag"] for o in cand_thr_outs}
+            add_out_objs = [o for o in cand_thr_outs if o["tag"] not in old_outs]
+            if add_out_objs:
+                ado_file = td_p / "ado.json"
+                ado_file.write_text(json.dumps({"outbounds": add_out_objs}, ensure_ascii=False), encoding="utf-8")
+                if subprocess.run([xray_bin, "api", "ado", "-s", server, str(ado_file)], capture_output=True, text=True, timeout=10).returncode != 0:
+                    return False
+
+            new_rules_fp = dynamic_rules_fingerprint(candidate)
+            if new_rules_fp != mem.get("rules_fp"):
+                next_gen = int(mem.get("gen") or 0) + 1
+                gen_rules = dynamic_rules_list(candidate)
+                for r in gen_rules:
+                    r["ruleTag"] = f"sm-g{next_gen}-" + str(r["ruleTag"])[3:]
+                if gen_rules:
+                    adr_file = td_p / "adrules.json"
+                    adr_file.write_text(json.dumps({"routing": {"rules": gen_rules}}, ensure_ascii=False), encoding="utf-8")
+                    if subprocess.run([xray_bin, "api", "adrules", "-s", server, str(adr_file)], capture_output=True, text=True, timeout=10).returncode != 0:
+                        return False
+                old_rtags = list(mem.get("rule_tags") or [])
+                for i in range(0, len(old_rtags), 60):
+                    p_rmr = subprocess.run([xray_bin, "api", "rmrules", "-s", server, *old_rtags[i:i + 60]], capture_output=True, text=True, timeout=10)
+                    if p_rmr.returncode != 0 and "not found" not in ((p_rmr.stderr or p_rmr.stdout or "").lower()):
+                        return False
+                mem["gen"] = next_gen; mem["rule_tags"] = [r["ruleTag"] for r in gen_rules]; mem["rules_fp"] = new_rules_fp
+
+            rm_outs = sorted(old_outs - new_outs)
+            if rm_outs:
+                p_rmo = subprocess.run([xray_bin, "api", "rmo", "-s", server, *rm_outs], capture_output=True, text=True, timeout=10)
+                if p_rmo.returncode != 0 and "not found" not in ((p_rmo.stderr or p_rmo.stdout or "").lower()):
+                    return False
+
+            mem["proc_sig"] = proc_sig; mem["users_by_ib"] = new_users_by_ib; mem["out_tags"] = sorted(new_outs)
+            self._save_runtime_state(mem)
+            return True
 
     def sync_once(self, shaper: LocalShaperServer | None = None, dry_run: bool = False) -> dict:
         remote = http_json("GET", f"{self.cfg['SUB_API']}/api/agent/config", self.cfg["PUSH_TOKEN"])
-        users = remote.get("users") or []
-        l7_block = remote.get("l7_block") or {}
-        l7_rules_cfg = remote.get("l7_rules")
-
+        users, l7_block, l7_rules_cfg = remote.get("users") or [], remote.get("l7_block") or {}, remote.get("l7_rules")
         cfg_path, raw_bytes, live_doc = self.load_live_doc()
+
         if not dry_run:
             self.ensure_original_backup(raw_bytes, live_doc)
             self._collect_and_merge_stats(live_doc)
             if str(self.cfg.get("REPORT_NIC", "1")) == "1":
                 nd = self.nic_tracker.sample_delta()
                 if nd:
-                    self.pending_nic["iface"] = nd["iface"]
-                    self.pending_nic["rx"] += nd["rx"]
-                    self.pending_nic["tx"] += nd["tx"]
+                    self.pending_nic["iface"] = nd["iface"]; self.pending_nic["rx"] += nd["rx"]; self.pending_nic["tx"] += nd["tx"]
 
-            # 先上报流量增量與网卡增量，拿到最新实时超额名单
-            stats_list = [{"token_id": tid, "up": v["up"], "down": v["down"]}
-                          for tid, v in self.pending_stats.items() if (v["up"] or v["down"])]
+            stats_list = [{"token_id": tid, "up": v["up"], "down": v["down"]} for tid, v in self.pending_stats.items() if (v["up"] or v["down"])]
+            online_list = [{"token_id": tid, "ips": sorted(ips)} for tid, ips in self.pending_online.items()]
             throttled_now = {u["token_id"]: u.get("throttle_rate", "2mbps") for u in users if u.get("throttled")}
             try:
                 rep = http_json("POST", f"{self.cfg['SUB_API']}/api/agent/report", self.cfg["PUSH_TOKEN"], {
-                    "source_id": self.cfg["SOURCE_ID"],
-                    "host": self.cfg.get("NODE_NAME") or socket.gethostname(),
-                    "pool": self.cfg.get("NODE_POOL", "corp"),
-                    "version": VERSION,
-                    "synced_users": len(users),
-                    "throttled_users": len(throttled_now),
-                    "stats": stats_list,
-                    "nic": dict(self.pending_nic) if self.pending_nic["iface"] else None,
+                    "source_id": self.cfg["SOURCE_ID"], "host": self.cfg.get("NODE_NAME") or socket.gethostname(),
+                    "pool": self.cfg.get("NODE_POOL", "corp"), "version": VERSION, "synced_users": len(users),
+                    "throttled_users": len(throttled_now), "reload_mode": self.last_reload_mode,
+                    "stats": stats_list, "online": online_list, "nic": dict(self.pending_nic) if self.pending_nic["iface"] else None,
                 })
-                self.pending_stats.clear()
-                self.pending_nic["rx"] = 0
-                self.pending_nic["tx"] = 0
+                self.pending_stats.clear(); self.pending_online.clear()
+                self.pending_nic["rx"] = 0; self.pending_nic["tx"] = 0
                 server_thr = {int(k): v for k, v in (rep.get("throttled") or {}).items()}
                 for u in users:
-                    if u["token_id"] in server_thr:
-                        u["throttled"] = True
+                    u["throttled"] = (u["token_id"] in server_thr)
+                    if u["throttled"]:
                         u["throttle_rate"] = server_thr[u["token_id"]]
-                    else:
-                        u["throttled"] = False
             except Exception as e:
                 print(f"[warn] 流量上报暂缓，已缓存待下次重试: {e}", file=sys.stderr)
 
-        # 更新内存令牌桶速率表 (实时调速零重启)
-        rate_map = {f"u{u['token_id']}": parse_rate_bps(u.get("throttle_rate", "2mbps"))
-                    for u in users if u.get("throttled")}
+        rate_map = {f"u{u['token_id']}": parse_rate_bps(u.get("throttle_rate", "2mbps")) for u in users if u.get("throttled")}
         if shaper is not None:
             shaper.set_rates(rate_map)
 
         candidate = transform_xray_config(
-            live_doc,
-            users,
-            l7_block,
-            l7_rules=l7_rules_cfg,
-            api_port=int(self.cfg["API_PORT"]),
-            shaper_port=int(self.cfg["SHAPER_PORT"]),
-            shaper_secret=self.get_shaper_secret(),
-            keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
+            live_doc, users, l7_block, l7_rules=l7_rules_cfg,
+            api_port=int(self.cfg["API_PORT"]), shaper_port=int(self.cfg["SHAPER_PORT"]),
+            shaper_secret=self.get_shaper_secret(), keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
         )
         try:
             validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
         except RuntimeError as exc:
-            # 若老节点 geosite.dat 过旧缺少某个 geosite:/geoip: 标签，自动剥离 geo 项降级重试，绝不阻塞员工同步与限速
             if isinstance(l7_rules_cfg, dict) and ("geosite:" in str(l7_rules_cfg) or "geoip:" in str(l7_rules_cfg)):
-                print(f"[warn] Xray Geo 规则校验异常，自动剥离未知 geosite/geoip 标签后降级应用 (可执行 sub_agent.py update-geo 更新规则库): {exc}", file=sys.stderr)
                 fallback_l7 = copy.deepcopy(l7_rules_cfg)
                 for k in ("allow_domains", "block_domains", "hard_block_ips", "cn_return_ips"):
                     fallback_l7[k] = [x for x in (fallback_l7.get(k) or []) if not str(x).startswith(("geosite:", "geoip:"))]
@@ -1089,23 +1248,28 @@ class AgentController:
                 validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
             else:
                 raise
-        changed = canonical_hash(live_doc) != canonical_hash(candidate)
 
-        summary = {
-            "users": len(users),
-            "throttled": len(rate_map),
-            "changed": changed,
-            "service": self.cfg["XRAY_SERVICE"],
-        }
+        changed = canonical_hash(live_doc) != canonical_hash(candidate)
+        summary = {"users": len(users), "throttled": len(rate_map), "online": len(self.last_online_tids),
+                   "changed": changed, "reload_mode": "noop", "service": self.cfg["XRAY_SERVICE"]}
         if dry_run or not changed:
             return summary
 
-        # 变更前冲刷一次残余流量计数器，再原子替换并带故障自动回滚重启
-        self._collect_and_merge_stats(live_doc)
         new_bytes = (json.dumps(candidate, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        proc_sig = get_service_proc_sig(self.cfg["XRAY_SERVICE"])
+        if proc_sig and self._try_hot_apply(live_doc, candidate, proc_sig):
+            atomic_write_preserve(cfg_path, new_bytes)
+            summary["reload_mode"] = "hot"; self.last_reload_mode = "hot"
+            return summary
+
+        self._collect_and_merge_stats(live_doc)
         atomic_write_preserve(cfg_path, new_bytes)
         try:
             restart_xray_checked(self.cfg["XRAY_SERVICE"])
+            new_sig = get_service_proc_sig(self.cfg["XRAY_SERVICE"])
+            if new_sig:
+                self._save_runtime_state(build_mem_state_from_doc(candidate, new_sig))
+            summary["reload_mode"] = "restart"; self.last_reload_mode = "restart"
         except Exception:
             atomic_write_preserve(cfg_path, raw_bytes)
             subprocess.run(["systemctl", "restart", self.cfg["XRAY_SERVICE"]], capture_output=True)
@@ -1118,14 +1282,11 @@ class AgentController:
         cand_doc, meta = build_xhttp_reality_inbound(live_doc, port=port, path=path, tag=tag)
         validate_xray_candidate(self.cfg["XRAY_BIN"], cand_doc)
         atomic_write_preserve(cfg_path, (json.dumps(cand_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
-        st = subprocess.run(["systemctl", "is-active", self.cfg["XRAY_SERVICE"]], capture_output=True, text=True).stdout.strip()
-        if st == "active":
+        if subprocess.run(["systemctl", "is-active", self.cfg["XRAY_SERVICE"]], capture_output=True, text=True).stdout.strip() == "active":
             restart_xray_checked(self.cfg["XRAY_SERVICE"])
         print(f"✓ 已在 {self.cfg['XRAY_SERVICE']} 启用 VLESS+Reality+XHTTP 入站: 端口={meta['port']}, path={meta['path']}, sni={meta['sni']}")
-        print(f"  ⚠ 请确认云厂商安全组与本机防火墙已放行 TCP {meta['port']} 端口")
         if self.cfg["SUB_API"] and "example.com" not in self.cfg["SUB_API"]:
-            self.push_nodes()
-            self.sync_once(dry_run=False)
+            self.push_nodes(); self.sync_once(dry_run=False)
         return meta
 
     def rollback(self):
@@ -1133,7 +1294,6 @@ class AgentController:
             subprocess.run(["systemctl", "disable", "--now", SERVICE_NAME], capture_output=True)
             UNIT_PATH.unlink(missing_ok=True)
             subprocess.run(["systemctl", "daemon-reload"], capture_output=True)
-
         cfg_path, _, live_doc = self.load_live_doc()
         if self.orig_backup.is_file():
             restored_bytes = self.orig_backup.read_bytes()
@@ -1141,23 +1301,17 @@ class AgentController:
         else:
             restored_doc = strip_agent_artifacts(live_doc)
             restored_bytes = (json.dumps(restored_doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-
         validate_xray_candidate(self.cfg["XRAY_BIN"], restored_doc)
         atomic_write_preserve(cfg_path, restored_bytes)
         restart_xray_checked(self.cfg["XRAY_SERVICE"])
-        self.orig_backup.unlink(missing_ok=True)
+        self.orig_backup.unlink(missing_ok=True); self.runtime_file.unlink(missing_ok=True)
         print(f"✓ 已卸载 sub-agent 并无损还原 {cfg_path} 及 {self.cfg['XRAY_SERVICE']} 服务")
 
 
 async def run_daemon(ctrl: AgentController):
-    shaper = LocalShaperServer(
-        "127.0.0.1",
-        int(ctrl.cfg["SHAPER_PORT"]),
-        ctrl.get_shaper_secret(),
-    )
+    shaper = LocalShaperServer("127.0.0.1", int(ctrl.cfg["SHAPER_PORT"]), ctrl.get_shaper_secret())
     await shaper.start()
-    print(f"[sub-agent] 本地令牌桶限速网关已监听 127.0.0.1:{ctrl.cfg['SHAPER_PORT']}", flush=True)
-
+    print(f"[sub-agent v{VERSION}] 本地令牌桶限速网关已监听 127.0.0.1:{ctrl.cfg['SHAPER_PORT']}", flush=True)
     stop_ev = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -1166,13 +1320,18 @@ async def run_daemon(ctrl: AgentController):
         except NotImplementedError:
             pass
 
+    def _locked_cycle():
+        with agent_flock():
+            return ctrl.sync_once(shaper, False)
+
     interval = max(15, int(ctrl.cfg.get("SYNC_INTERVAL") or 60))
     try:
         while not stop_ev.is_set():
             try:
-                res = await asyncio.to_thread(ctrl.sync_once, shaper, False)
+                res = await asyncio.to_thread(_locked_cycle)
                 if res["changed"]:
-                    print(f"[sub-agent] 已热同步 Xray 配置: 在职员工={res['users']}, 限速中={res['throttled']}", flush=True)
+                    mode_cn = "gRPC内存零闪断热更新" if res["reload_mode"] == "hot" else "平滑重启加载"
+                    print(f"[sub-agent] {mode_cn}: 在职={res['users']}, 在线={res['online']}, 限速={res['throttled']}", flush=True)
             except Exception as e:
                 print(f"[sub-agent] 同步周期异常: {e}", file=sys.stderr, flush=True)
             try:
@@ -1181,7 +1340,6 @@ async def run_daemon(ctrl: AgentController):
                 pass
     finally:
         await shaper.stop()
-
 
 
 def update_xray_geo_assets(xray_bin: str, service: str = ""):
@@ -1301,23 +1459,16 @@ def main():
     for name in ("init", "check", "push-nodes", "sync", "daemon", "install", "status", "rollback", "selftest", "update-geo"):
         sub.add_parser(name)
     px = sub.add_parser("add-xhttp")
-    px.add_argument("--port", type=int, default=0, help="指定监听端口 (默认自动挑选空闲端口)")
-    px.add_argument("--path", type=str, default="", help="自定义 XHTTP 路径 (默认随机生成)")
-    px.add_argument("--tag", type=str, default="VLESSReality-XHTTP", help="入站 Tag")
+    px.add_argument("--port", type=int, default=0); px.add_argument("--path", type=str, default=""); px.add_argument("--tag", type=str, default="VLESSReality-XHTTP")
     args = p.parse_args()
 
     if args.cmd == "selftest":
-        run_selftest()
-        return
-
+        run_selftest(); return
     if args.cmd == "init":
         args.env.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if args.env.exists():
-            print(f"配置文件已存在: {args.env}")
-            return
-        atomic_write_preserve(args.env, ENV_TEMPLATE.encode("utf-8"))
-        print(f"✓ 已生成默认配置模板: {args.env} (请填入 SUB_API 与 PUSH_TOKEN)")
-        return
+        if not args.env.exists():
+            atomic_write_preserve(args.env, ENV_TEMPLATE.encode("utf-8"))
+        print(f"✓ 配置模板就绪: {args.env}"); return
 
     cfg = load_env_config(args.env)
     ctrl = AgentController(cfg)
@@ -1326,47 +1477,37 @@ def main():
         svc_st = subprocess.run(["systemctl", "is-active", SERVICE_NAME], capture_output=True, text=True).stdout.strip()
         xray_st = subprocess.run(["systemctl", "is-active", cfg["XRAY_SERVICE"]], capture_output=True, text=True).stdout.strip()
         _, _, doc = ctrl.load_live_doc()
-        corp_cnt = 0
-        for ib in doc.get("inbounds", []):
-            for c in ib.get("settings", {}).get("clients") or []:
-                if str(c.get("email") or "").endswith("@corp.sub"):
-                    corp_cnt = max(corp_cnt, 1)
-        first_pub = next((ib for ib in doc.get("inbounds", []) if is_public_inbound(ib)), {})
-        managed_users = [c for c in (first_pub.get("settings", {}).get("clients") or []) if str(c.get("email") or "").endswith("@corp.sub")]
+        auth_ibs = _managed_auth_inbounds(doc.get("inbounds", []))
+        managed_users = [c for c in ((auth_ibs[0] if auth_ibs else {}).get("settings", {}).get("clients") or []) if str(c.get("email") or "").endswith("@corp.sub")]
         thr_outs = [o["tag"] for o in doc.get("outbounds", []) if str(o.get("tag") or "").startswith("sm-thr-")]
+        caps = ctrl.api_caps()
+        hot_ok = {"adu", "rmu", "ado", "rmo", "adrules", "rmrules"} <= caps
         print(f"sub-agent 服务状态 : {svc_st or '未安装'} (版本 v{VERSION})")
         print(f"受管 Xray 实例     : {cfg['XRAY_SERVICE']} ({xray_st}) | 配置 {cfg['XRAY_CONFIG']}")
-        print(f"面板来源标识       : {cfg['SOURCE_ID']} -> {cfg['SUB_API']}")
-        print(f"当前已同步员工数   : {len(managed_users)} 人 (保留旧静态客户端={cfg['KEEP_STATIC_CLIENTS']})")
-        print(f"当前软限速员工数   : {len(thr_outs)} 人 {thr_outs if thr_outs else ''}")
+        print(f"热更新与在线IP能力 : 零断流热更新={'支持' if hot_ok else '降级重启'} | 在线源IP追踪={'支持' if 'statsonlineiplist' in caps else '仅流量探活'}")
+        print(f"当前已同步员工数   : {len(managed_users)} 人 | 当前软限速员工数 : {len(thr_outs)} 人")
         return
 
-    with Path("/run/sub-agent.lock").open("a") as lk:
-        if args.cmd != "daemon":
-            fcntl.flock(lk.fileno(), fcntl.LOCK_EX)
+    if args.cmd == "daemon":
+        asyncio.run(run_daemon(ctrl)); return
+
+    with agent_flock():
         if args.cmd == "check":
             res = ctrl.sync_once(dry_run=True)
-            print(f"✓ 预检全部通过！受管服务={res['service']}, 面板在职员工={res['users']} 人, 当前超额限速={res['throttled']} 人, 需更新配置={'是' if res['changed'] else '否'}")
+            print(f"✓ 预检通过！服务={res['service']}, 员工={res['users']} 人, 限速={res['throttled']} 人, 需更新={'是' if res['changed'] else '否'}")
         elif args.cmd == "push-nodes":
             ctrl.push_nodes()
         elif args.cmd == "sync":
             res = ctrl.sync_once(dry_run=False)
-            print(f"✓ 同步完成: 在职员工={res['users']} 人, 限速={res['throttled']} 人, 重载Xray={'是' if res['changed'] else '否(配置未变)'}")
+            print(f"✓ 同步完成: 员工={res['users']} 人, 限速={res['throttled']} 人, 应用方式={res['reload_mode']}")
         elif args.cmd == "install":
-            run_selftest()
-            res = ctrl.sync_once(dry_run=True)
-            print(f"✓ Xray 候选配置预检通过 (员工={res['users']} 人)")
-            ctrl.push_nodes()
-            ctrl.sync_once(dry_run=False)
-            install_systemd(args.env)
+            run_selftest(); ctrl.sync_once(dry_run=True); ctrl.push_nodes(); ctrl.sync_once(dry_run=False); install_systemd(args.env)
         elif args.cmd == "rollback":
             ctrl.rollback()
         elif args.cmd == "update-geo":
             update_xray_geo_assets(cfg["XRAY_BIN"], cfg["XRAY_SERVICE"])
         elif args.cmd == "add-xhttp":
             ctrl.add_xhttp_inbound(port=args.port, path=args.path, tag=args.tag)
-        elif args.cmd == "daemon":
-            asyncio.run(run_daemon(ctrl))
 
 
 if __name__ == "__main__":

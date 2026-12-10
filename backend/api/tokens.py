@@ -61,7 +61,7 @@ def update_token(token_id):
 @bp.get("/api/admin/tokens/<int:token_id>/ips")
 @admin_required
 def token_ips(token_id):
-    return jsonify({"ips": models.token_ips(token_id)})
+    return jsonify({"ips": models.token_ips(token_id), "proxy_ips": models.token_proxy_ips(token_id)})
 
 
 @bp.post("/api/admin/tokens/<int:token_id>/toggle")

@@ -847,6 +847,75 @@ class BackendTests(unittest.TestCase):
             self.assertNotIn('xhttp', body.lower(), legacy_ext)
 
 
+
+    def test_p14_zero_restart_hot_reload_online_ips_and_office_exempt(self):
+        sys.path.insert(0, str(ROOT))
+        import stat
+        import sub_agent
+
+        self.assertEqual(self.client.put('/api/admin/corp/policy', json={
+            'office_ips': '111.9.33.25/32, 183.220.89.162/32', 'default_ip_limit_24h': 2,
+        }).status_code, 200)
+        tok_s = models.create_token(label='周杰', pool='corp', dept='市场部')
+        tid = models.get_token(tok_s)['id']
+        hdr = {'Authorization': 'Bearer test-push-only'}
+
+        self.assertEqual(self.client.post('/api/agent/report', headers=hdr, json={
+            'source_id': 'tff-sjc-1:xray-new', 'host': 'tff-sjc-1', 'version': '3.4', 'reload_mode': 'hot',
+            'stats': [{'token_id': tid, 'up': 20480, 'down': 81920}],
+            'online': [{'token_id': tid, 'ips': ['111.9.33.25', '183.220.89.162', '223.104.63.10', '118.112.50.9']}],
+        }).status_code, 200)
+        a1 = models.get_token(tok_s)
+        self.assertEqual((a1['is_online'], a1['activated'], a1['ip_count_24h'], a1['ext_ip_count_24h'], a1['ip_over']),
+                         (True, True, 4, 2, False))
+
+        self.client.post('/api/agent/report', headers=hdr, json={
+            'source_id': 'tff-sjc-1:xray-new', 'host': 'tff-sjc-1',
+            'online': [{'token_id': tid, 'ips': ['36.110.12.88']}], 'stats': [],
+        })
+        self.assertEqual(models.get_token(tok_s)['ip_over'], True)
+
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            log_file, mock_xray, cfg_file = td_p / 'api.log', td_p / 'mock-xray', td_p / 'config.json'
+            mock_xray.write_text(
+                '#!/usr/bin/env python3\nimport json, sys\na = sys.argv[1:]\n'
+                'if a[:2] == ["help", "api"]: print("adu rmu ado rmo adrules rmrules statsquery statsonlineiplist"); sys.exit(0)\n'
+                'if a[:2] == ["run", "-test"]: json.loads(open(a[3]).read()); sys.exit(0)\n'
+                'if a[:2] == ["api", "statsquery"]: print(json.dumps({"stat": []})); sys.exit(0)\n'
+                'if a[:2] == ["api", "statsonlineiplist"]: print(json.dumps({"ips": {}})); sys.exit(0)\n'
+                f'open({str(log_file)!r}, "a").write(" ".join(a[:2]) + "\\n")\n', encoding='utf-8')
+            mock_xray.chmod(mock_xray.stat().st_mode | stat.S_IEXEC)
+            cfg_file.write_text(json.dumps({
+                'inbounds': [{'port': 28513, 'protocol': 'vless', 'tag': 'VLESSReality',
+                              'settings': {'clients': [{'id': 'static-u', 'flow': 'xtls-rprx-vision'}], 'decryption': 'none'},
+                              'streamSettings': {'network': 'tcp', 'security': 'reality',
+                                                 'realitySettings': {'publicKey': 'b'*43, 'serverNames': ['gateway.icloud.com'], 'shortIds': ['']}}}],
+                'outbounds': [{'tag': 'direct', 'protocol': 'freedom', 'settings': {}}, {'tag': 'blackhole', 'protocol': 'blackhole', 'settings': {}}],
+                'routing': {'rules': [{'type': 'field', 'network': 'udp,tcp', 'outboundTag': 'direct'}]},
+            }), encoding='utf-8')
+            ctrl = sub_agent.AgentController({
+                'SUB_API': 'http://p.local', 'PUSH_TOKEN': 't', 'NODE_NAME': 'tff-sjc-1', 'NODE_REGION': 'us',
+                'NODE_DOMAIN': '', 'SOURCE_ID': 'tff-sjc-1:xray-new', 'NODE_POOL': 'corp', 'NIC_INTERFACE': '',
+                'REPORT_NIC': '0', 'XRAY_SERVICE': 'xray-new', 'XRAY_BIN': str(mock_xray), 'XRAY_CONFIG': str(cfg_file),
+                'KEEP_STATIC_CLIENTS': '1', 'API_PORT': '10085', 'SHAPER_PORT': '10086', 'SYNC_INTERVAL': '60', 'STATE_DIR': str(td_p / 'st'),
+            })
+            restarts, roster = [], [{'token_id': 1, 'email': 'u1@corp.sub', 'uuid': 'u-1', 'password': 'p1', 'throttled': False, 'throttle_rate': '2mbps'}]
+            def fake_http(m, url, tok, payload=None, timeout=12):
+                if url.endswith('/api/agent/config'): return {'users': copy.deepcopy(roster), 'l7_block': {'block_bt': True}}
+                return {'throttled': {u['token_id']: u['throttle_rate'] for u in roster if u['throttled']}}
+            with patch.object(sub_agent, 'http_json', side_effect=fake_http),                  patch.object(sub_agent, 'get_service_proc_sig', return_value='706:998877'),                  patch.object(sub_agent, 'restart_xray_checked', side_effect=lambda s: restarts.append(s)):
+                self.assertEqual((ctrl.sync_once()['reload_mode'], len(restarts)), ('restart', 1))
+                roster[0]['throttled'] = True
+                roster.append({'token_id': 2, 'email': 'u2@corp.sub', 'uuid': 'u-2', 'password': 'p2', 'throttled': False, 'throttle_rate': '2mbps'})
+                self.assertEqual((ctrl.sync_once()['reload_mode'], len(restarts)), ('hot', 1))
+                roster.pop(); roster[0]['throttled'] = False
+                self.assertEqual((ctrl.sync_once()['reload_mode'], len(restarts)), ('hot', 1))
+            calls = log_file.read_text(encoding='utf-8')
+            for cmd in ('api adu', 'api ado', 'api adrules', 'api rmu', 'api rmrules', 'api rmo'):
+                self.assertIn(cmd, calls)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

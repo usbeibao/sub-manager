@@ -89,7 +89,7 @@ def export_corp_tokens_csv():
     writer.writerow([
         "员工姓名/备注", "部门", "状态", "一键交付引导页 (发这一条即可)",
         "Clash Verge 订阅", "小火箭节点链接", "小火箭规则链接",
-        "今日已用(MB)", "单日高速配额(GB)", "当前是否限速", "24h活跃IP数",
+        "今日已用(MB)", "单日高速配额(GB)", "当前是否限速", "24h活跃IP数", "激活与在线状态",
     ])
     for t in toks:
         st = "已禁用" if not t["enabled"] else ("已过期" if t["expired"] else "正常")
@@ -105,6 +105,7 @@ def export_corp_tokens_csv():
             used_mb, quota_str,
             f"限速({t['effective_throttle_rate']})" if t.get("throttled") else "全速",
             t.get("ip_count_24h", 0),
+            "当前在线" if t.get("is_online") else ("已激活" if t.get("activated") else "未激活"),
         ])
     day = models.current_policy_day(policy.get("utc_offset", "+08:00"))
     resp = Response(buf.getvalue(), content_type="text/csv; charset=utf-8")
@@ -205,6 +206,8 @@ def agent_report_traffic():
         throttled_users=data.get("throttled_users", 0),
         nic=data.get("nic"),
         pool=data.get("pool", "corp"),
+        online=data.get("online"),
+        reload_mode=data.get("reload_mode", ""),
     )
     policy, users = _build_agent_user_roster()
     throttled_map = {u["token_id"]: u["throttle_rate"] for u in users if u["throttled"]}

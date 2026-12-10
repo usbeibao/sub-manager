@@ -1,3 +1,4 @@
+import ipaddress
 import calendar
 """
 数据库模型 (SQLite)
@@ -22,7 +23,8 @@ DEFAULT_CORP_POLICY = {
     "utc_offset": "+08:00",
     "corp_sub_base_url": "",
     "default_ip_limit_24h": 5,
-    "ip_over_action": "warn",  # "warn" | "pause"
+    "ip_over_action": "warn",
+    "office_ips": [],  # "warn" | "pause"
     "xhs_allowed_regions": ["us", "uk", "nz", "it"],
     "block_bt": True,
     "block_smtp": True,
@@ -143,6 +145,16 @@ def init_db():
                 PRIMARY KEY (token_id, ip)
             );
 
+            CREATE TABLE IF NOT EXISTS token_proxy_ips (
+                token_id   INTEGER NOT NULL,
+                ip         TEXT NOT NULL,
+                source_id  TEXT DEFAULT '',
+                first_seen TEXT DEFAULT CURRENT_TIMESTAMP,
+                last_seen  TEXT DEFAULT CURRENT_TIMESTAMP,
+                hits       INTEGER DEFAULT 1,
+                PRIMARY KEY (token_id, ip)
+            );
+
             CREATE TABLE IF NOT EXISTS template_history (
                 id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 target     TEXT NOT NULL,
@@ -230,6 +242,7 @@ def init_db():
             "daily_quota_gb": "REAL NOT NULL DEFAULT -1",
             "throttle_rate": "TEXT DEFAULT ''",
             "xhs_default_region": "TEXT DEFAULT ''",
+            "last_proxy_seen": "TEXT DEFAULT ''",
         }
         for col, defn in token_migrations.items():
             if col not in cols:
@@ -256,6 +269,11 @@ def init_db():
             if col not in ncols:
                 conn.execute(f"ALTER TABLE nodes ADD COLUMN {col} {defn}")
 
+        hb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(agent_heartbeats)").fetchall()}
+        if "online_users" not in hb_cols:
+            conn.execute("ALTER TABLE agent_heartbeats ADD COLUMN online_users INTEGER NOT NULL DEFAULT 0")
+        if "reload_mode" not in hb_cols:
+            conn.execute("ALTER TABLE agent_heartbeats ADD COLUMN reload_mode TEXT DEFAULT ''")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_nodes_source ON nodes(source_id, source_key) WHERE source_id != ''")
         clean_stored_templates(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_nodes_enabled_sort ON nodes(enabled, sort_order, id)")
@@ -411,6 +429,29 @@ def upsert_node_by_identity(data):
 
 
 # ---------------- 企业策略配置 ----------------
+def parse_office_networks(raw_list) -> list:
+    nets = []
+    for item in (raw_list or []):
+        s = str(item or "").strip()
+        if not s:
+            continue
+        try:
+            nets.append(ipaddress.ip_network(s, strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
+def is_office_ip(ip_str: str, office_nets: list) -> bool:
+    if not ip_str or not office_nets:
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(str(ip_str).strip().split("%")[0])
+    except ValueError:
+        return False
+    return any(ip_obj.version == net.version and ip_obj in net for net in office_nets)
+
+
 def get_corp_policy():
     raw = get_setting("corp_policy")
     merged = json.loads(json.dumps(DEFAULT_CORP_POLICY))
@@ -447,6 +488,21 @@ def set_corp_policy(patch_data):
         cur["default_ip_limit_24h"] = max(0, int(patch_data["default_ip_limit_24h"] or 0))
     if "ip_over_action" in patch_data and patch_data["ip_over_action"] in ("warn", "pause"):
         cur["ip_over_action"] = patch_data["ip_over_action"]
+    if "office_ips" in patch_data:
+        raw_o = patch_data["office_ips"]
+        parts = raw_o if isinstance(raw_o, list) else re.split(r"[\r\n,;]+", str(raw_o or ""))
+        cleaned_o = []
+        for p in parts[:100]:
+            s = str(p).split("#", 1)[0].strip()
+            if not s:
+                continue
+            try:
+                net_str = str(ipaddress.ip_network(s, strict=False))
+            except ValueError as exc:
+                raise ValueError(f"无效的办公室白名单 IP/网段: {s}") from exc
+            if net_str not in cleaned_o:
+                cleaned_o.append(net_str)
+        cur["office_ips"] = cleaned_o
     if "xhs_allowed_regions" in patch_data and isinstance(patch_data["xhs_allowed_regions"], list):
         regions = [str(r).strip().lower() for r in patch_data["xhs_allowed_regions"] if str(r).strip()]
         cur["xhs_allowed_regions"] = regions or ["us"]
@@ -522,21 +578,42 @@ def token_to_dict(row):
 
 def _enrich_tokens(toks, conn, policy):
     today = current_policy_day(policy.get("utc_offset", "+08:00"))
+    office_nets = parse_office_networks(policy.get("office_ips"))
+
     ipc_all = {r["token_id"]: r["c"] for r in
                conn.execute("SELECT token_id, COUNT(*) c FROM token_ips GROUP BY token_id").fetchall()}
-    ipc_24h = {r["token_id"]: r["c"] for r in
-               conn.execute("SELECT token_id, COUNT(*) c FROM token_ips WHERE last_seen >= datetime('now', '-24 hours') GROUP BY token_id").fetchall()}
+    proxy_ipc_all = {r["token_id"]: r["c"] for r in
+                     conn.execute("SELECT token_id, COUNT(*) c FROM token_proxy_ips GROUP BY token_id").fetchall()}
+    online_ids = {r["id"] for r in conn.execute(
+        "SELECT id FROM tokens WHERE COALESCE(last_proxy_seen, '') != '' AND last_proxy_seen >= datetime('now', '-3 minutes')"
+    ).fetchall()}
+
+    ips_24h_map = {}
+    for tbl in ("token_ips", "token_proxy_ips"):
+        for r in conn.execute(f"SELECT token_id, ip FROM {tbl} WHERE last_seen >= datetime('now', '-24 hours')").fetchall():
+            ips_24h_map.setdefault(r["token_id"], set()).add(r["ip"])
+
     today_tf = {r["token_id"]: (int(r["up_bytes"]), int(r["down_bytes"])) for r in
                 conn.execute("SELECT token_id, up_bytes, down_bytes FROM token_traffic_daily WHERE day=?", (today,)).fetchall()}
 
     now = datetime.now()
     for t in toks:
-        t["ip_count"] = ipc_all.get(t["id"], 0)
-        t["ip_count_24h"] = ipc_24h.get(t["id"], 0)
-        up_b, down_b = today_tf.get(t["id"], (0, 0))
+        tid = t["id"]
+        t["ip_count"] = ipc_all.get(tid, 0)
+        t["proxy_ip_count"] = proxy_ipc_all.get(tid, 0)
+        u_24h = ips_24h_map.get(tid, set())
+        ext_24h = {ip for ip in u_24h if not is_office_ip(ip, office_nets)} if office_nets else u_24h
+        t["ip_count_24h"] = len(u_24h)
+        t["ext_ip_count_24h"] = len(ext_24h)
+
+        up_b, down_b = today_tf.get(tid, (0, 0))
         t["today_up_bytes"] = up_b
         t["today_down_bytes"] = down_b
         t["today_total_bytes"] = up_b + down_b
+
+        t["is_online"] = (tid in online_ids)
+        t["proxy_activated"] = bool(t.get("last_proxy_seen") or (up_b + down_b) > 0)
+        t["activated"] = bool(t["proxy_activated"] or (t.get("access_count") or 0) > 0)
 
         eff_q = effective_daily_quota_gb(t, policy)
         t["effective_quota_gb"] = eff_q
@@ -557,8 +634,7 @@ def _enrich_tokens(toks, conn, policy):
                     t["expiring"] = True
             except Exception:
                 pass
-        # 企业空间按滚动 24h 活跃 IP 判定是否超限（防手机基站历史累加误报）；个人空间保持历史口径兼容
-        active_ips = t["ip_count_24h"] if t["pool"] == "corp" else t["ip_count"]
+        active_ips = t["ext_ip_count_24h"] if t["pool"] == "corp" else t["ip_count"]
         limit_ips = t["ip_limit"] or (policy.get("default_ip_limit_24h", 0) if t["pool"] == "corp" else 0)
         t["effective_ip_limit"] = limit_ips
         t["ip_over"] = bool(limit_ips and active_ips > limit_ips)
@@ -716,12 +792,15 @@ def rotate_token(token_id, rotate_uuid=False):
         if cur.rowcount == 0:
             return None
         conn.execute("DELETE FROM token_ips WHERE token_id=?", (token_id,))
+        if rotate_uuid:
+            conn.execute("DELETE FROM token_proxy_ips WHERE token_id=?", (token_id,))
     return new_tok
 
 
 def delete_token(token_id):
     with get_db() as conn:
         conn.execute("DELETE FROM token_ips WHERE token_id=?", (token_id,))
+        conn.execute("DELETE FROM token_proxy_ips WHERE token_id=?", (token_id,))
         conn.execute("DELETE FROM token_traffic_daily WHERE token_id=?", (token_id,))
         conn.execute("DELETE FROM tokens WHERE id=?", (token_id,))
 
@@ -752,11 +831,21 @@ def token_ip_count(token_id):
 
 
 def token_ips(token_id):
+    office_nets = parse_office_networks(get_corp_policy().get("office_ips"))
     with get_db() as conn:
         rows = conn.execute(
             "SELECT ip, first_seen, last_seen, hits FROM token_ips WHERE token_id=? ORDER BY last_seen DESC",
             (token_id,)).fetchall()
-        return [dict(r) for r in rows]
+    return [{**dict(r), "is_office": is_office_ip(r["ip"], office_nets)} for r in rows]
+
+
+def token_proxy_ips(token_id):
+    office_nets = parse_office_networks(get_corp_policy().get("office_ips"))
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT ip, source_id, first_seen, last_seen, hits FROM token_proxy_ips WHERE token_id=? ORDER BY last_seen DESC",
+            (token_id,)).fetchall()
+    return [{**dict(r), "is_office": is_office_ip(r["ip"], office_nets)} for r in rows]
 
 
 def token_valid(tok):
@@ -811,13 +900,11 @@ def _calc_metered_bytes(rx_b: int, tx_b: int, xray_up: int, xray_down: int, mode
     return in_b + out_b
 
 
-def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, throttled_users=0, nic=None, pool="corp"):
-    """原子累加各员工当日流量、单机物理网卡流量并更新节点 Agent 心跳。"""
+def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, throttled_users=0, nic=None, pool="corp", online=None, reload_mode=""):
     policy = get_corp_policy()
     day = current_policy_day(policy.get("utc_offset", "+08:00"))
     pool_clean = normalize_pool(pool)
-    accepted = 0
-    batch_up, batch_down = 0, 0
+    accepted, batch_up, batch_down = 0, 0, 0
 
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -840,21 +927,47 @@ def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, 
                      updated_at = CURRENT_TIMESTAMP""",
                 (tid, day, up_b, down_b),
             )
+            conn.execute("UPDATE tokens SET last_proxy_seen=CURRENT_TIMESTAMP WHERE id=?", (tid,))
             accepted += 1
+
+        online_tids = set()
+        for oitem in (online or []):
+            if not isinstance(oitem, dict):
+                continue
+            otid = int(oitem.get("token_id") or 0)
+            if otid <= 0 or not conn.execute("SELECT 1 FROM tokens WHERE id=?", (otid,)).fetchone():
+                continue
+            online_tids.add(otid)
+            conn.execute("UPDATE tokens SET last_proxy_seen=CURRENT_TIMESTAMP WHERE id=?", (otid,))
+            for raw_ip in (oitem.get("ips") or [])[:32]:
+                try:
+                    ip_obj = ipaddress.ip_address(str(raw_ip or "").strip().split("%")[0])
+                    if ip_obj.is_loopback:
+                        continue
+                    ip_clean = str(ip_obj)
+                except ValueError:
+                    continue
+                conn.execute(
+                    """INSERT INTO token_proxy_ips (token_id, ip, source_id, first_seen, last_seen, hits)
+                       VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)
+                       ON CONFLICT(token_id, ip) DO UPDATE SET
+                         source_id=excluded.source_id, last_seen=CURRENT_TIMESTAMP,
+                         hits=token_proxy_ips.hits + 1""",
+                    (otid, ip_clean, str(source_id or "")[:128]),
+                )
 
         srv_host = (str(host or "").strip() or (str(source_id or "").split(":")[0].strip()))[:120]
         if source_id:
             conn.execute(
-                """INSERT INTO agent_heartbeats (source_id, pool, host, synced_users, throttled_users, version, last_seen)
-                   VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """INSERT INTO agent_heartbeats (source_id, pool, host, synced_users, throttled_users, online_users, reload_mode, version, last_seen)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                    ON CONFLICT(source_id) DO UPDATE SET
-                     pool=excluded.pool,
-                     host=excluded.host,
-                     synced_users=excluded.synced_users,
-                     throttled_users=excluded.throttled_users,
-                     version=excluded.version,
-                     last_seen=CURRENT_TIMESTAMP""",
-                (str(source_id)[:128], pool_clean, srv_host, int(synced_users), int(throttled_users), str(version)[:32]),
+                     pool=excluded.pool, host=excluded.host, synced_users=excluded.synced_users,
+                     throttled_users=excluded.throttled_users, online_users=excluded.online_users,
+                     reload_mode=CASE WHEN excluded.reload_mode != '' THEN excluded.reload_mode ELSE agent_heartbeats.reload_mode END,
+                     version=excluded.version, last_seen=CURRENT_TIMESTAMP""",
+                (str(source_id)[:128], pool_clean, srv_host, int(synced_users), int(throttled_users),
+                 len(online_tids), str(reload_mode or "")[:24], str(version)[:32]),
             )
 
         nic_rx, nic_tx, nic_iface = 0, 0, ""
@@ -862,11 +975,9 @@ def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, 
             nic_rx = max(0, int(nic.get("rx") or 0))
             nic_tx = max(0, int(nic.get("tx") or 0))
             nic_iface = str(nic.get("iface") or "").strip()[:32]
-
         if srv_host:
             conn.execute(
-                """INSERT INTO server_billing (host, pool, nic_name)
-                   VALUES (?, ?, ?)
+                """INSERT INTO server_billing (host, pool, nic_name) VALUES (?, ?, ?)
                    ON CONFLICT(host) DO UPDATE SET
                      nic_name = CASE WHEN excluded.nic_name != '' THEN excluded.nic_name ELSE server_billing.nic_name END""",
                 (srv_host, pool_clean, nic_iface),
@@ -883,7 +994,6 @@ def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, 
                          updated_at = CURRENT_TIMESTAMP""",
                     (srv_host, day, nic_rx, nic_tx, batch_up, batch_down),
                 )
-
         cutoff_tok = (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d")
         cutoff_srv = (datetime.now() - timedelta(days=95)).strftime("%Y-%m-%d")
         conn.execute("DELETE FROM token_traffic_daily WHERE day < ?", (cutoff_tok,))
@@ -1067,7 +1177,8 @@ def list_corp_traffic_ranking(day=None, limit=50):
     since_30d = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
     with get_db() as conn:
         rows_day = conn.execute(
-            """SELECT t.id AS token_id, t.label, t.dept, t.daily_quota_gb, t.throttle_rate,
+            """SELECT t.id AS token_id, t.label, t.dept, t.daily_quota_gb, t.throttle_rate, t.last_proxy_seen,
+                      (CASE WHEN COALESCE(t.last_proxy_seen,'') != '' AND t.last_proxy_seen >= datetime('now', '-3 minutes') THEN 1 ELSE 0 END) AS is_online,
                       COALESCE(d.up_bytes, 0) AS up_bytes, COALESCE(d.down_bytes, 0) AS down_bytes,
                       (COALESCE(d.up_bytes, 0) + COALESCE(d.down_bytes, 0)) AS total_bytes
                FROM tokens t
@@ -1094,6 +1205,7 @@ def list_corp_traffic_ranking(day=None, limit=50):
         d["effective_quota_gb"] = eq
         d["throttled"] = bool(eq > 0 and d["total_bytes"] >= int(eq * (1024 ** 3)))
         d["effective_throttle_rate"] = effective_throttle_rate(d, policy)
+        d["is_online"] = bool(d.get("is_online"))
         d["month_bytes"] = map_30d.get(d["token_id"], 0)
         ranking.append(d)
     return {"day": target_day, "ranking": ranking, "agents": agents}
