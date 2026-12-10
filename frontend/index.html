@@ -114,116 +114,141 @@
   :root {
     --bg: #090d16;
     --bg-elev: #111827;
-    --bg-subtle: rgba(255, 255, 255, 0.045);
-    --panel: rgba(17, 24, 39, 0.82);
+    --bg-subtle: rgba(255, 255, 255, 0.05);
+    --panel: rgba(17, 24, 39, 0.80);
     --panel-solid: #111827;
-    --seg-active: #1e293b;
-    --border: rgba(148, 163, 184, 0.15);
-    --border2: rgba(148, 163, 184, 0.08);
+    --border: rgba(148, 163, 184, 0.16);
+    --border2: rgba(148, 163, 184, 0.09);
     --fg: #f1f5f9;
     --fg-sec: #cbd5e1;
     --muted: #8b9bb4;
     --danger: #ef4444;
-    --danger-bg: rgba(239, 68, 68, 0.12);
+    --danger-bg: rgba(239, 68, 68, 0.13);
     --warn: #f59e0b;
-    --warn-bg: rgba(245, 158, 11, 0.14);
-    --hover: rgba(255, 255, 255, 0.04);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px rgba(0, 0, 0, 0.32);
+    --warn-bg: rgba(245, 158, 11, 0.15);
+    --hover: rgba(255, 255, 255, 0.045);
+    --shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.35);
     --sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
     --accent: #10b981;
-    --accent2: #059669;
-    --accent-soft: rgba(16, 185, 129, 0.12);
-    --accent-grad: linear-gradient(180deg, #10b981 0%, #059669 100%);
-    --aurora: radial-gradient(65% 38% at 50% -10%, rgba(16, 185, 129, 0.13), transparent 100%);
+    --accent2: #0ea5e9;
+    --accent-soft: rgba(16, 185, 129, 0.14);
+    --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 65%, #0284c7 100%);
+    --aurora:
+      radial-gradient(55% 360px at 15% -5%, rgba(16, 185, 129, 0.17), transparent 70%),
+      radial-gradient(50% 340px at 85% -5%, rgba(14, 165, 233, 0.13), transparent 70%);
   }
 
   :root[data-accent="ocean"] {
-    --accent: #3b82f6;
-    --accent2: #2563eb;
-    --accent-soft: rgba(59, 130, 246, 0.13);
-    --accent-grad: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-    --aurora: radial-gradient(65% 38% at 50% -10%, rgba(59, 130, 246, 0.15), transparent 100%);
+    --accent: #3b82f6; --accent2: #8b5cf6;
+    --accent-soft: rgba(59, 130, 246, 0.15);
+    --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #7c3aed 100%);
+    --aurora:
+      radial-gradient(55% 360px at 15% -5%, rgba(59, 130, 246, 0.20), transparent 70%),
+      radial-gradient(50% 340px at 85% -5%, rgba(139, 92, 246, 0.14), transparent 70%);
   }
 
   :root[data-accent="amber"] {
-    --accent: #f59e0b;
-    --accent2: #d97706;
-    --accent-soft: rgba(245, 158, 11, 0.13);
-    --accent-grad: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
-    --aurora: radial-gradient(65% 38% at 50% -10%, rgba(245, 158, 11, 0.13), transparent 100%);
+    --accent: #f59e0b; --accent2: #ea580c;
+    --accent-soft: rgba(245, 158, 11, 0.15);
+    --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #ea580c 100%);
+    --aurora:
+      radial-gradient(55% 360px at 15% -5%, rgba(245, 158, 11, 0.18), transparent 70%),
+      radial-gradient(50% 340px at 85% -5%, rgba(234, 88, 12, 0.12), transparent 70%);
   }
 
   :root[data-accent="neon"] {
-    --accent: #8b5cf6;
-    --accent2: #7c3aed;
-    --accent-soft: rgba(139, 92, 246, 0.13);
-    --accent-grad: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
-    --aurora: radial-gradient(65% 38% at 50% -10%, rgba(139, 92, 246, 0.15), transparent 100%);
+    --accent: #ec4899; --accent2: #8b5cf6;
+    --accent-soft: rgba(236, 72, 153, 0.15);
+    --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 55%, #7c3aed 100%);
+    --aurora:
+      radial-gradient(55% 360px at 15% -5%, rgba(236, 72, 153, 0.18), transparent 70%),
+      radial-gradient(50% 340px at 85% -5%, rgba(139, 92, 246, 0.14), transparent 70%);
   }
 
   :root[data-theme="light"] {
-    --bg: #f6f8fb;
+    --bg: #f3f6fb;
     --bg-elev: #ffffff;
-    --bg-subtle: #f1f5f9;
-    --panel: #ffffff;
+    --bg-subtle: #eef2f8;
+    --panel: rgba(255, 255, 255, 0.90);
     --panel-solid: #ffffff;
-    --seg-active: #ffffff;
-    --border: #e2e8f0;
-    --border2: #f1f5f9;
+    --border: rgba(15, 23, 42, 0.10);
+    --border2: rgba(15, 23, 42, 0.055);
     --fg: #0f172a;
     --fg-sec: #334155;
     --muted: #64748b;
     --danger: #dc2626;
-    --danger-bg: rgba(220, 38, 38, 0.08);
+    --danger-bg: rgba(220, 38, 38, 0.09);
     --warn: #d97706;
-    --warn-bg: rgba(217, 119, 6, 0.10);
+    --warn-bg: rgba(217, 119, 6, 0.11);
     --hover: #f8fafc;
-    --shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 4px 12px rgba(15, 23, 42, 0.025);
-    --aurora: none;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 8px 24px rgba(15, 23, 42, 0.04);
     --accent: #059669;
-    --accent2: #047857;
-    --accent-soft: rgba(5, 150, 105, 0.08);
-    --accent-grad: linear-gradient(180deg, #0d9f6e 0%, #057a55 100%);
+    --accent2: #0284c7;
+    --accent-soft: rgba(5, 150, 105, 0.10);
+    --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 65%, #0284c7 100%);
+    --aurora:
+      radial-gradient(55% 320px at 12% 0%, rgba(16, 185, 129, 0.10), transparent 70%),
+      radial-gradient(50% 300px at 88% 0%, rgba(14, 165, 233, 0.09), transparent 70%);
   }
   :root[data-theme="light"][data-accent="ocean"] {
-    --accent: #2563eb; --accent2: #1d4ed8; --accent-soft: rgba(37, 99, 235, 0.08);
-    --accent-grad: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+    --accent: #2563eb; --accent2: #7c3aed; --accent-soft: rgba(37, 99, 235, 0.10);
+    --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #7c3aed 100%);
+    --aurora:
+      radial-gradient(55% 320px at 12% 0%, rgba(59, 130, 246, 0.12), transparent 70%),
+      radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
   }
   :root[data-theme="light"][data-accent="amber"] {
-    --accent: #d97706; --accent2: #b45309; --accent-soft: rgba(217, 119, 6, 0.09);
-    --accent-grad: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+    --accent: #d97706; --accent2: #ea580c; --accent-soft: rgba(217, 119, 6, 0.11);
+    --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #ea580c 100%);
+    --aurora:
+      radial-gradient(55% 320px at 12% 0%, rgba(245, 158, 11, 0.12), transparent 70%),
+      radial-gradient(50% 300px at 88% 0%, rgba(234, 88, 12, 0.08), transparent 70%);
   }
   :root[data-theme="light"][data-accent="neon"] {
-    --accent: #7c3aed; --accent2: #6d28d9; --accent-soft: rgba(124, 58, 237, 0.08);
-    --accent-grad: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+    --accent: #db2777; --accent2: #7c3aed; --accent-soft: rgba(219, 39, 119, 0.10);
+    --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 55%, #7c3aed 100%);
+    --aurora:
+      radial-gradient(55% 320px at 12% 0%, rgba(236, 72, 153, 0.11), transparent 70%),
+      radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
   }
 
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]):not([data-theme="light"]) {
-      --bg: #f6f8fb; --bg-elev: #ffffff; --bg-subtle: #f1f5f9;
-      --panel: #ffffff; --panel-solid: #ffffff; --seg-active: #ffffff;
-      --border: #e2e8f0; --border2: #f1f5f9;
+      --bg: #f3f6fb; --bg-elev: #ffffff; --bg-subtle: #eef2f8;
+      --panel: rgba(255, 255, 255, 0.90); --panel-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.10); --border2: rgba(15, 23, 42, 0.055);
       --fg: #0f172a; --fg-sec: #334155; --muted: #64748b;
-      --danger: #dc2626; --danger-bg: rgba(220, 38, 38, 0.08);
-      --warn: #d97706; --warn-bg: rgba(217, 119, 6, 0.10);
+      --danger: #dc2626; --danger-bg: rgba(220, 38, 38, 0.09);
+      --warn: #d97706; --warn-bg: rgba(217, 119, 6, 0.11);
       --hover: #f8fafc;
-      --shadow: 0 1px 2px rgba(15, 23, 42, 0.035), 0 4px 12px rgba(15, 23, 42, 0.025);
-      --aurora: none;
-      --accent: #059669; --accent2: #047857; --accent-soft: rgba(5, 150, 105, 0.08);
-      --accent-grad: linear-gradient(180deg, #0d9f6e 0%, #057a55 100%);
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 8px 24px rgba(15, 23, 42, 0.04);
+      --accent: #059669; --accent2: #0284c7; --accent-soft: rgba(5, 150, 105, 0.10);
+      --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 65%, #0284c7 100%);
+      --aurora:
+        radial-gradient(55% 320px at 12% 0%, rgba(16, 185, 129, 0.10), transparent 70%),
+        radial-gradient(50% 300px at 88% 0%, rgba(14, 165, 233, 0.09), transparent 70%);
     }
     :root:not([data-theme="dark"]):not([data-theme="light"])[data-accent="ocean"] {
-      --accent: #2563eb; --accent2: #1d4ed8; --accent-soft: rgba(37, 99, 235, 0.08);
-      --accent-grad: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      --accent: #2563eb; --accent2: #7c3aed; --accent-soft: rgba(37, 99, 235, 0.10);
+      --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #7c3aed 100%);
+      --aurora:
+        radial-gradient(55% 320px at 12% 0%, rgba(59, 130, 246, 0.12), transparent 70%),
+        radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
     }
     :root:not([data-theme="dark"]):not([data-theme="light"])[data-accent="amber"] {
-      --accent: #d97706; --accent2: #b45309; --accent-soft: rgba(217, 119, 6, 0.09);
-      --accent-grad: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      --accent: #d97706; --accent2: #ea580c; --accent-soft: rgba(217, 119, 6, 0.11);
+      --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #ea580c 100%);
+      --aurora:
+        radial-gradient(55% 320px at 12% 0%, rgba(245, 158, 11, 0.12), transparent 70%),
+        radial-gradient(50% 300px at 88% 0%, rgba(234, 88, 12, 0.08), transparent 70%);
     }
     :root:not([data-theme="dark"]):not([data-theme="light"])[data-accent="neon"] {
-      --accent: #7c3aed; --accent2: #6d28d9; --accent-soft: rgba(124, 58, 237, 0.08);
-      --accent-grad: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
+      --accent: #db2777; --accent2: #7c3aed; --accent-soft: rgba(219, 39, 119, 0.10);
+      --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 55%, #7c3aed 100%);
+      --aurora:
+        radial-gradient(55% 320px at 12% 0%, rgba(236, 72, 153, 0.11), transparent 70%),
+        radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
     }
   }
 
@@ -252,15 +277,25 @@
   a { color: var(--accent); text-decoration: none; }
   .mono { font-family: var(--mono); }
   .muted { color: var(--muted); }
-  .ico { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex-shrink: 0; }
-  .ico svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.85; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* 顶栏与轻量命令条 */
+  /* 统一所有线性 SVG 容器描边规范 (彻底杜绝黑块与 0px 塌缩) */
+  .ico, .stat-ico, .search-ico, .title-ico {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .ico { width: 15px; height: 15px; }
+  .search-ico { width: 15px; height: 15px; }
+  .ico svg, .stat-ico svg, .search-ico svg, .title-ico svg {
+    width: 100%; height: 100%;
+    stroke: currentColor; stroke-width: 1.9;
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  /* 顶栏玻璃双层架构 */
   .site-header {
     position: sticky; top: 0; z-index: 35;
-    background: color-mix(in srgb, var(--panel-solid) 88%, transparent);
-    backdrop-filter: blur(16px) saturate(150%);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    background: var(--panel);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
     border-bottom: 1px solid var(--border);
     margin-bottom: 20px;
   }
@@ -269,119 +304,168 @@
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
   }
   .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .brand-logo {
-    width: 34px; height: 34px; border-radius: 10px;
-    background: var(--bg-subtle); border: 1px solid var(--border);
-    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .brand-logo { display: inline-flex; flex-shrink: 0; filter: drop-shadow(0 3px 8px var(--accent-soft)); }
+  .brand-title { font-size: 16.5px; font-weight: 700; letter-spacing: -0.3px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .brand-sub { font-size: 11.5px; color: var(--muted); }
 
-  /* 苹果 / Linear 式浮起分段空间切换器 */
+  /* 空间切换胶囊：激活态采用主题渐变锚定，一目了然 */
   .pool-switch {
-    display: inline-flex; align-items: center; height: 32px; padding: 3px;
-    border-radius: 9px; background: var(--bg-subtle); border: 1px solid var(--border); gap: 2px;
+    display: inline-flex; align-items: center; height: 34px; padding: 3px;
+    border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border); gap: 3px;
   }
   .pool-btn {
-    height: 24px; padding: 0 10px; border: none; border-radius: 6px;
-    background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; gap: 5px;
+    height: 26px; padding: 0 11px; border: none; border-radius: 7px;
+    background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; gap: 5px;
   }
-  .pool-btn:hover { transform: none; color: var(--fg); border-color: transparent; }
+  .pool-btn:hover { transform: none; color: var(--fg); background: transparent; border-color: transparent; }
   .pool-btn.active {
-    background: var(--seg-active); color: var(--fg);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0 0 1px var(--border2);
+    background: var(--accent-grad); color: #fff;
+    box-shadow: 0 2px 8px var(--accent-soft);
   }
-  .pool-btn.active .ico { color: var(--accent); }
+  .pool-btn.active .ico { color: #fff; }
 
-  .nav-strip-wrap { border-top: 1px solid var(--border2); background: color-mix(in srgb, var(--bg-subtle) 45%, transparent); }
+  /* 第二行多彩语义轻胶囊工具条 */
+  .nav-strip-wrap { border-top: 1px solid var(--border2); background: color-mix(in srgb, var(--bg-subtle) 50%, transparent); }
   .nav-strip {
-    max-width: 1220px; margin: 0 auto; padding: 6px 18px;
+    max-width: 1220px; margin: 0 auto; padding: 7px 18px;
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     overflow-x: auto; scrollbar-width: none;
   }
   .nav-strip::-webkit-scrollbar { display: none; }
-  .nav-tools { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-  .nav-sep { width: 1px; height: 16px; background: var(--border); margin: 0 6px; flex-shrink: 0; }
+  .nav-tools { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .nav-sep { width: 1px; height: 18px; background: var(--border); margin: 0 3px; flex-shrink: 0; }
   button.nav-btn {
-    height: 30px; padding: 0 10px; border-radius: 7px; border: 1px solid transparent;
-    background: transparent; color: var(--fg-sec); font-size: 12.5px; font-weight: 500; gap: 6px;
+    height: 31px; padding: 0 11px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-elev);
+    color: var(--fg-sec); font-size: 12.5px; font-weight: 600; gap: 6px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
   }
-  button.nav-btn .ico { color: var(--muted); transition: color .15s; }
   button.nav-btn:hover {
-    background: var(--bg-elev); border-color: var(--border); color: var(--fg); transform: none;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    border-color: var(--accent); color: var(--fg); transform: translateY(-1px);
+    box-shadow: 0 3px 10px var(--accent-soft);
   }
-  button.nav-btn:hover .ico, button.nav-btn.accent-ico .ico { color: var(--accent); }
+  .ic-emerald { color: #10b981; }
+  .ic-blue    { color: #3b82f6; }
+  .ic-violet  { color: #8b5cf6; }
+  .ic-cyan    { color: #06b6d4; }
+  .ic-amber   { color: #f59e0b; }
+  .ic-rose    { color: #ec4899; }
+  .ic-slate   { color: #64748b; }
 
-  .accent-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .accent-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-grad); box-shadow: 0 0 8px var(--accent); flex-shrink: 0; }
 
-  /* 主容器与 Bento 4 列对齐仪表盘 */
+  /* Bento 4 色语义微光卡片 */
   .container { max-width: 1220px; margin: 0 auto; padding: 0 18px; }
   .bento-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
   .stat-card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
-    padding: 14px 16px; box-shadow: var(--shadow);
+    position: relative; overflow: hidden;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 15px 16px; box-shadow: var(--shadow);
   }
+  .stat-card::before {
+    content: ''; position: absolute; left: 0; top: 0; right: 0; height: 3px;
+    background: var(--card-c, var(--accent)); opacity: 0.85;
+  }
+  .stat-card.sc-emerald { --card-c: #10b981; --card-bg: rgba(16, 185, 129, 0.12); }
+  .stat-card.sc-blue    { --card-c: #3b82f6; --card-bg: rgba(59, 130, 246, 0.12); }
+  .stat-card.sc-violet  { --card-c: #8b5cf6; --card-bg: rgba(139, 92, 246, 0.12); }
+  .stat-card.sc-teal    { --card-c: #0d9488; --card-bg: rgba(13, 148, 136, 0.12); }
+  .stat-card.sc-amber   { --card-c: #f59e0b; --card-bg: rgba(245, 158, 11, 0.14); }
   .stat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .stat-label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
   .stat-ico {
-    width: 28px; height: 28px; border-radius: 8px; background: var(--bg-subtle);
-    color: var(--muted); display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; padding: 7px; border-radius: 9px;
+    background: var(--card-bg, var(--accent-soft)); color: var(--card-c, var(--accent));
   }
   .stat-val {
     font-size: 23px; font-weight: 700; font-family: var(--mono);
-    letter-spacing: -0.6px; display: flex; align-items: baseline; gap: 8px; line-height: 1.2;
+    letter-spacing: -0.6px; display: flex; align-items: center; gap: 8px; line-height: 1.2;
   }
   .stat-sub { font-size: 12px; color: var(--muted); font-family: var(--sans); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
   .stat-ok { color: var(--accent); }
   .stat-warn { color: var(--warn); }
   .mini-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--muted); flex-shrink: 0; }
-  .mini-dot.ok { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .mini-dot.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+  .mini-dot.ok { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); }
+  .mini-dot.warn { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.20); }
 
   /* 机房月流量卡片条 */
   .srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .srv-card { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 13px 16px; box-shadow: var(--shadow); }
-  .srv-bar { height: 6px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; margin: 9px 0 7px; }
-  .srv-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width .3s; }
-  .srv-fill.warn { background: var(--warn); }
-  .srv-fill.danger { background: var(--danger); }
+  .srv-bar { height: 7px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; margin: 9px 0 7px; }
+  .srv-fill { height: 100%; border-radius: 999px; background: var(--accent-grad); transition: width .3s; }
+  .srv-fill.warn { background: linear-gradient(90deg, #f59e0b, #ea580c); }
+  .srv-fill.danger { background: linear-gradient(90deg, #ef4444, #dc2626); }
 
-  /* 内容面板与精致空状态 */
+  /* 主面板与彩色标题锚点 */
   .panel {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 15px;
     padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow);
   }
   .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; display: flex; align-items: center; gap: 8px; }
-  .title-ico { color: var(--accent); display: inline-flex; align-items: center; }
+  .title-ico {
+    width: 28px; height: 28px; padding: 6px; border-radius: 8px;
+    background: var(--accent-soft); color: var(--accent);
+  }
   .empty-box {
-    border: 1px dashed var(--border); border-radius: 11px; background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+    border: 1px dashed var(--border); border-radius: 12px; background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
     padding: 28px 16px; text-align: center; color: var(--muted); font-size: 13px;
   }
+
+  /* Windows 专属彩色地区微徽章 (解决 Windows 国旗变黑字粘连问题) */
+  .reg-code {
+    display: inline-flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700; line-height: 1;
+    padding: 2px 5px; border-radius: 5px; margin-right: 5px;
+    background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.22);
+    flex-shrink: 0;
+  }
+  .reg-code[data-r="jp"], .reg-code[data-r="hk"], .reg-code[data-r="tw"] { background: rgba(236, 72, 153, 0.11); color: #db2777; border-color: rgba(236, 72, 153, 0.22); }
+  .reg-code[data-r="us"], .reg-code[data-r="uk"], .reg-code[data-r="au"], .reg-code[data-r="nz"] { background: rgba(37, 99, 235, 0.11); color: #2563eb; border-color: rgba(37, 99, 235, 0.22); }
+  .reg-code[data-r="sg"], .reg-code[data-r="it"] { background: rgba(16, 185, 129, 0.12); color: #059669; border-color: rgba(16, 185, 129, 0.24); }
+  .reg-code[data-r="de"], .reg-code[data-r="kr"] { background: rgba(139, 92, 246, 0.12); color: #7c3aed; border-color: rgba(139, 92, 246, 0.24); }
+
+  /* 弹窗交互式胶囊芯片选择器 (替代干瘪裸复选框) */
+  .chip-box {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 11px;
+    border: 1px solid var(--border); border-radius: 11px; background: var(--bg-subtle);
+  }
+  label.pick-chip {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0;
+    padding: 5px 11px; border-radius: 8px; cursor: pointer; user-select: none;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    color: var(--fg-sec); font-size: 12.5px; font-weight: 500;
+    transition: border-color .15s, background .15s, color .15s, box-shadow .15s;
+  }
+  label.pick-chip:hover { border-color: var(--accent); color: var(--fg); }
+  label.pick-chip.on {
+    background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+    font-weight: 600; box-shadow: 0 2px 6px var(--accent-soft);
+  }
+  label.pick-chip input[type="checkbox"] { width: 14px; height: 14px; margin: 0; }
 
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
 
-  /* 按钮与表单控件 */
   button, .btn-link {
     font-family: var(--sans); font-size: 12.5px; font-weight: 600; cursor: pointer;
     border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg);
-    height: 34px; padding: 0 12px; border-radius: 8px;
+    height: 34px; padding: 0 12px; border-radius: 9px;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    white-space: nowrap; transition: border-color .15s, background .15s, filter .15s;
+    white-space: nowrap; transition: border-color .15s, transform .12s, background .15s, filter .15s;
   }
-  button:hover, .btn-link:hover { border-color: color-mix(in srgb, var(--fg) 28%, var(--border)); background: var(--hover); }
-  button:disabled { opacity: .48; cursor: not-allowed; }
+  button:hover, .btn-link:hover { border-color: var(--accent); transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  button:disabled { opacity: .48; cursor: not-allowed; transform: none; }
   button.primary, .btn-link.primary {
-    background: var(--accent-grad); border-color: rgba(0, 0, 0, 0.08); color: #fff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 3px 10px var(--accent-soft);
+    background: var(--accent-grad); border-color: transparent; color: #fff;
+    box-shadow: 0 3px 12px var(--accent-soft);
   }
-  button.primary:hover, .btn-link.primary:hover { filter: brightness(1.06); background: var(--accent-grad); border-color: transparent; }
+  button.primary:hover, .btn-link.primary:hover { filter: brightness(1.07); }
   button.soft {
-    background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent);
+    background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent);
   }
   button.danger { color: var(--danger); background: transparent; border-color: var(--border); }
   button.danger:hover { background: var(--danger-bg); border-color: var(--danger); }
@@ -390,41 +474,40 @@
 
   input, select, textarea {
     font-family: var(--sans); font-size: 13px; background: var(--bg-elev); color: var(--fg);
-    border: 1px solid var(--border); border-radius: 8px; padding: 0 11px; height: 36px;
+    border: 1px solid var(--border); border-radius: 9px; padding: 0 12px; height: 37px;
     outline: none; width: 100%; transition: border-color .15s, box-shadow .15s;
   }
   textarea { height: auto; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
   input[type="checkbox"] { width: 15px; height: 15px; padding: 0; accent-color: var(--accent); cursor: pointer; }
   input[type="file"] { height: auto; padding: 8px; }
-  label { display: block; color: var(--muted); font-size: 12px; font-weight: 500; margin-bottom: 5px; margin-top: 10px; }
+  label { display: block; color: var(--muted); font-size: 12px; font-weight: 600; margin-bottom: 6px; margin-top: 11px; }
 
-  .search-wrap { position: relative; flex: 1; min-width: 200px; max-width: 310px; }
-  .search-wrap input { height: 32px; padding-left: 30px; padding-right: 26px; font-size: 12.5px; background: var(--bg-subtle); border-color: transparent; }
-  .search-wrap input:focus { background: var(--bg-elev); border-color: var(--accent); }
-  .search-ico { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); display: inline-flex; pointer-events: none; }
+  .search-wrap { position: relative; flex: 1; min-width: 210px; max-width: 320px; }
+  .search-wrap input { height: 33px; padding-left: 32px; padding-right: 26px; font-size: 12.5px; background: var(--bg-elev); border: 1px solid var(--border); }
+  .search-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .search-clear { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); height: 20px; width: 20px; padding: 0; border: none; background: transparent; color: var(--muted); border-radius: 50%; }
 
   .badge {
-    font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
     background: var(--bg-subtle); color: var(--muted); border: 1px solid var(--border);
   }
-  .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 22%, transparent); }
   .badge.warn   { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
   .badge.danger { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
 
   .tag {
-    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
     font-size: 11px; font-weight: 600; font-family: var(--mono);
     border: 1px solid var(--border); color: var(--muted); background: var(--bg-subtle);
   }
-  .tag.reality { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); background: var(--accent-soft); }
-  .tag.hysteria2, .tag.hy2 { color: #9333ea; border-color: rgba(147, 51, 234, .25); background: rgba(147, 51, 234, .08); }
-  .tag.tuic { color: #0284c7; border-color: rgba(2, 132, 199, .25); background: rgba(2, 132, 199, .08); }
+  .tag.reality   { color: #059669; border-color: rgba(16, 185, 129, .32); background: rgba(16, 185, 129, .10); }
+  .tag.hysteria2, .tag.hy2 { color: #9333ea; border-color: rgba(147, 51, 234, .30); background: rgba(147, 51, 234, .10); }
+  .tag.tuic      { color: #0284c7; border-color: rgba(2, 132, 199, .30); background: rgba(2, 132, 199, .10); }
   .tag.vmess, .tag.vless, .tag.trojan, .tag.shadowsocks, .tag.ss { color: var(--fg-sec); }
 
-  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px; position: relative; flex-shrink: 0; }
-  .dot.on { background: var(--accent); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; position: relative; flex-shrink: 0; }
+  .dot.on { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
   .dot.off { background: #94a3b8; }
 
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -438,14 +521,14 @@
 
   .copy-pill {
     cursor: pointer; color: var(--accent); font-weight: 600; font-size: 12px;
-    padding: 4px 10px; border-radius: 7px; background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+    padding: 4px 10px; border-radius: 8px; background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
     display: inline-flex; align-items: center; gap: 5px;
   }
   .copy-pill:hover { filter: brightness(0.96); }
   .copy-link {
     cursor: pointer; color: var(--fg-sec); font-size: 12px; font-weight: 500;
-    padding: 4px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-elev);
+    padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elev);
   }
   .copy-link:hover { border-color: var(--accent); color: var(--accent); }
   .sublink { font-family: var(--mono); font-size: 11.5px; word-break: break-all; background: var(--bg-subtle); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
@@ -477,21 +560,23 @@
 
   .modal-bg {
     position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
     display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px;
   }
   .modal {
     background: var(--panel-solid); border: 1px solid var(--border); border-radius: 16px;
-    padding: 22px; width: min(600px, 100%); max-height: 88vh; overflow-y: auto;
+    padding: 22px 24px; width: min(630px, 100%); max-height: 88vh; overflow-y: auto;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   }
   .modal.lg { width: min(880px, 100%); }
+  .modal-hd { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 6px; border-bottom: 1px solid var(--border2); }
+  .modal-close { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid transparent; background: var(--bg-subtle); color: var(--muted); font-size: 16px; }
   .sheet-grip { display: none; width: 38px; height: 4px; border-radius: 999px; background: var(--border); margin: 0 auto 12px; }
 
   .toast {
     position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
-    background: #0f172a; color: #fff; font-weight: 600; padding: 9px 18px; border-radius: 999px;
-    font-size: 13px; z-index: 99; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28); white-space: nowrap;
+    background: var(--accent-grad); color: #fff; font-weight: 600; padding: 9px 20px; border-radius: 999px;
+    font-size: 13px; z-index: 99; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); white-space: nowrap;
   }
   .toast.err { background: var(--danger); }
 
@@ -504,7 +589,7 @@
     .brand-en, .brand-sub, .kbd-hint, .nav-sep { display: none; }
     .nav-strip { padding: 8px 12px; overflow: visible; }
     .nav-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
-    button.nav-btn { width: 100%; height: 33px; background: var(--bg-elev); border-color: var(--border); justify-content: center; font-size: 12px; padding: 0 6px; }
+    button.nav-btn { width: 100%; height: 33px; justify-content: center; font-size: 12px; padding: 0 6px; }
     .node-ops { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
     .node-ops button.sm { width: 100%; height: 34px; }
     .container { padding: 0 12px; }
@@ -582,7 +667,7 @@
           <div>
             <div class="brand-title">
               <span>星枢<span class="brand-en"> · Sub-Manager</span></span>
-              <span class="badge mono">v3.4</span>
+              <span class="badge accent mono">v3.4</span>
             </div>
             <div class="brand-sub">{{activePool==='corp' ? '企业办公多租户管控 · 一人一码与小红书多国分流' : '个人自建节点编排与多客户端纯净订阅分发'}}</div>
           </div>
@@ -608,16 +693,16 @@
       <div class="nav-strip-wrap">
         <div class="nav-strip">
           <div class="nav-tools">
-            <button v-if="activePool==='corp'" class="nav-btn accent-ico" @click="openCorpPolicy"><span class="ico" v-html="icons.sliders"></span><span>企业策略</span></button>
-            <button v-if="activePool==='corp'" class="nav-btn" @click="openCorpTraffic"><span class="ico" v-html="icons.chart"></span><span>流量排行</span></button>
-            <button class="nav-btn" @click="openServerModal"><span class="ico" v-html="icons.drive"></span><span>机房流量<template v-if="poolServers.length"> ({{poolServers.length}})</template></span></button>
-            <button class="nav-btn" @click="openTemplates"><span class="ico" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
-            <button class="nav-btn" @click="openPreview"><span class="ico" v-html="icons.eye"></span><span>订阅预览</span></button>
+            <button v-if="activePool==='corp'" class="nav-btn" @click="openCorpPolicy"><span class="ico ic-emerald" v-html="icons.sliders"></span><span>企业策略</span></button>
+            <button v-if="activePool==='corp'" class="nav-btn" @click="openCorpTraffic"><span class="ico ic-blue" v-html="icons.chart"></span><span>流量排行</span></button>
+            <button class="nav-btn" @click="openServerModal"><span class="ico ic-cyan" v-html="icons.drive"></span><span>机房流量<template v-if="poolServers.length"> ({{poolServers.length}})</template></span></button>
+            <button class="nav-btn" @click="openTemplates"><span class="ico ic-violet" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
+            <button class="nav-btn" @click="openPreview"><span class="ico ic-rose" v-html="icons.eye"></span><span>订阅预览</span></button>
             <span class="nav-sep"></span>
-            <button class="nav-btn" @click="openSyncLogs"><span class="ico" v-html="icons.clock"></span><span>同步记录</span></button>
-            <button class="nav-btn" @click="showPush=true"><span class="ico" v-html="icons.key"></span><span>部署密钥</span></button>
-            <button class="nav-btn" @click="showBackup=true"><span class="ico" v-html="icons.db"></span><span>数据备份</span></button>
-            <button class="nav-btn" @click="showPw=true"><span class="ico" v-html="icons.lock"></span><span>修改密码</span></button>
+            <button class="nav-btn" @click="openSyncLogs"><span class="ico ic-blue" v-html="icons.clock"></span><span>同步记录</span></button>
+            <button class="nav-btn" @click="showPush=true"><span class="ico ic-amber" v-html="icons.key"></span><span>部署密钥</span></button>
+            <button class="nav-btn" @click="showBackup=true"><span class="ico ic-emerald" v-html="icons.db"></span><span>数据备份</span></button>
+            <button class="nav-btn" @click="showPw=true"><span class="ico ic-slate" v-html="icons.lock"></span><span>修改密码</span></button>
           </div>
           <span class="muted kbd-hint" style="font-size:11.5px;white-space:nowrap">快捷键 <kbd class="badge mono">/</kbd> 搜索 · <kbd class="badge mono">Esc</kbd> 关弹窗</span>
         </div>
@@ -626,14 +711,14 @@
 
     <main class="container">
       <div class="bento-grid">
-        <div class="stat-card">
+        <div class="stat-card sc-emerald">
           <div class="stat-top">
             <span class="stat-label">{{activePool==='corp'?'企业办公节点':'个人启用节点'}}</span>
             <span class="stat-ico" v-html="icons.server"></span>
           </div>
           <div class="stat-val">{{enabledNodesCount}} <span class="stat-sub">/ 共 {{poolNodes.length}} 个</span></div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card sc-blue">
           <div class="stat-top">
             <span class="stat-label">{{activePool==='corp'?'今日全员流量':'覆盖国家 / 地区'}}</span>
             <span class="stat-ico" v-html="icons.activity"></span>
@@ -641,7 +726,7 @@
           <div class="stat-val" v-if="activePool==='corp'">{{fmtBytes(corpTodayTotalBytes)}} <span class="stat-sub">{{throttledTokensCount>0?(throttledTokensCount+' 人限速中'):'配额运行正常'}}</span></div>
           <div class="stat-val" v-else>{{allRegionCount}} <span class="stat-sub">个区域分组</span></div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card sc-violet">
           <div class="stat-top">
             <span class="stat-label">{{activePool==='corp'?'在职员工与在线':'有效订阅令牌'}}</span>
             <span class="stat-ico" v-html="icons.users"></span>
@@ -652,14 +737,14 @@
           </div>
           <div class="stat-val" v-else>{{activeTokensCount}} <span class="stat-sub">/ 共 {{poolTokens.length}} 枚</span></div>
         </div>
-        <div class="stat-card">
+        <div class="stat-card" :class="alertCount>0?'sc-amber':'sc-teal'">
           <div class="stat-top">
             <span class="stat-label">风控与巡检状态</span>
             <span class="stat-ico" v-html="icons.shield"></span>
           </div>
-          <div class="stat-val" :class="alertCount>0?'stat-warn':''">
-            {{alertCount}}
-            <span class="stat-sub"><span class="mini-dot" :class="alertCount>0?'warn':'ok'"></span>{{alertCount>0 ? '项需关注 (配额/IP)' : (activePool==='corp'?'双空间物理隔离正常':'全绿运行正常')}}</span>
+          <div class="stat-val">
+            <span :class="alertCount>0?'stat-warn':'stat-ok'">{{alertCount}}</span>
+            <span class="badge" :class="alertCount>0?'warn':'accent'">{{alertCount>0 ? '项需关注' : '✓ 全绿正常'}}</span>
           </div>
         </div>
       </div>
@@ -761,7 +846,7 @@
                 </td>
                 <td colspan="5">
                   <span class="chevron" :class="{open:!collapsedRegions[grp.region]}">▶</span>
-                  <span style="font-size:13px;font-weight:700">{{flags[grp.region]||''}} {{(regionOpts.find(o=>o.v===grp.region)||{}).n||grp.region}}</span>
+                  <span style="font-size:13px;font-weight:700;display:inline-flex;align-items:center"><span v-if="isWin" class="reg-code" :data-r="grp.region">{{regCode(grp.region)}}</span><span v-else style="margin-right:5px">{{flags[grp.region]||''}}</span>{{(regionOpts.find(o=>o.v===grp.region)||{}).n||grp.region}}</span>
                   <span class="badge mono" style="margin-left:6px">{{grp.nodes.length}}</span>
                   <span v-if="grp.nodes.some(n=>n.type==='reality')" class="tag reality" style="margin-left:8px">reality</span>
                   <span v-if="grp.nodes.some(n=>n.type==='hysteria2'||n.type==='hy2')" class="tag hysteria2" style="margin-left:4px">hy2</span>
@@ -1001,7 +1086,11 @@
   <div v-if="tokenModal" class="modal-bg" @click.self="tokenModal=null">
     <div class="modal">
       <div class="sheet-grip"></div>
-      <h2>{{tokenForm.id?'编辑':'新建'}}{{tokenForm.pool==='corp'?'企业员工账号':'订阅令牌'}}</h2>
+      <div class="modal-hd">
+        <h2><span class="title-ico" v-html="icons.users"></span><span>{{tokenForm.id?'编辑':'新建'}}{{tokenForm.pool==='corp'?'企业员工账号':'订阅令牌'}}</span></h2>
+        <button class="modal-close" @click="tokenModal=null">×</button>
+      </div>
+
       <div class="grid2" v-if="tokenForm.pool==='corp'">
         <div><label>员工姓名 / 工号备注</label><input v-model="tokenForm.label" placeholder="如：张三 (海外运营)"></div>
         <div><label>所属部门</label><input v-model="tokenForm.dept" placeholder="如：小红书运营组 / 研发部"></div>
@@ -1010,39 +1099,50 @@
         <label>备注名称</label>
         <input v-model="tokenForm.label" placeholder="如：国内朋友A / 我-主力">
       </div>
+
       <div class="grid3" v-if="tokenForm.pool==='corp'">
-        <div><label>单日高速配额 GB (-1=跟随全局 {{corpPolicy.default_daily_quota_gb}}G, 0=不限)</label>
+        <div><label>单日高速配额 GB (-1=全局 {{corpPolicy.default_daily_quota_gb}}G)</label>
           <input v-model.number="tokenForm.daily_quota_gb" type="number" min="-1" step="0.5">
         </div>
-        <div><label>超额限速覆盖 (空=全局 {{corpPolicy.default_throttle_rate}})</label>
+        <div><label>超额限速覆盖 (空={{corpPolicy.default_throttle_rate}})</label>
           <input class="mono" v-model="tokenForm.throttle_rate" placeholder="如 3mbps">
         </div>
-        <div><label>📕 小红书默认地区</label>
+        <div><label>小红书默认首选区</label>
           <select v-model="tokenForm.xhs_default_region">
-            <option value="">默认首选 (🇺🇸 美国)</option>
-            <option value="us">🇺🇸 美国</option>
-            <option value="uk">🇬🇧 英国</option>
-            <option value="nz">🇳🇿 新西兰</option>
-            <option value="it">🇮🇹 意大利</option>
+            <option value="">默认首选 (US 美国)</option>
+            <option value="us">US 美国</option>
+            <option value="uk">UK 英国</option>
+            <option value="nz">NZ 新西兰</option>
+            <option value="it">IT 意大利</option>
           </select>
         </div>
       </div>
 
-      <label>限定国家/地区 (留空 = 允许全部地区)</label>
-      <div class="row" style="gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
-        <label v-for="r in regionOpts" :key="r.v" style="display:inline-flex;align-items:center;gap:5px;margin:2px 0;cursor:pointer;color:var(--fg)">
-          <input type="checkbox" :value="r.v" v-model="tokenForm.region_filter"> {{flags[r.v]||''}} {{r.n}}
+      <div class="between" style="margin-top:12px;margin-bottom:6px">
+        <label style="margin:0">限定国家 / 地区 <span class="muted" style="font-weight:400">(不勾选 = 允许全部地区)</span></label>
+        <a v-if="tokenForm.region_filter.length" href="javascript:;" style="font-size:12px" @click="tokenForm.region_filter=[]">清空已选 ({{tokenForm.region_filter.length}})</a>
+      </div>
+      <div class="chip-box">
+        <label v-for="r in regionOpts" :key="r.v" class="pick-chip" :class="{on: tokenForm.region_filter.includes(r.v)}">
+          <input type="checkbox" :value="r.v" v-model="tokenForm.region_filter">
+          <span v-if="isWin" class="reg-code" :data-r="r.v" style="margin-right:2px">{{regCode(r.v)}}</span>
+          <span v-else>{{flags[r.v]||''}}</span>
+          <span>{{r.n}}</span>
         </label>
       </div>
 
-      <label>限定具体节点 (留空 = 不限；勾选后仅下发所选节点)</label>
-      <div v-if="poolNodes.length" style="max-height:140px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:var(--bg-elev)">
-        <div class="row" style="gap:10px">
-          <label v-for="n in poolNodes" :key="n.id" style="display:inline-flex;align-items:center;gap:5px;margin:2px 0;cursor:pointer;color:var(--fg)">
-            <input type="checkbox" :value="n.id" v-model="tokenForm.node_filter">
-            <span>{{flags[n.region]||''}}{{n.name}} <span class="muted">({{n.type}})</span></span>
-          </label>
-        </div>
+      <div class="between" style="margin-top:12px;margin-bottom:6px">
+        <label style="margin:0">限定具体节点 <span class="muted" style="font-weight:400">(不勾选 = 不限；勾选后仅下发所选节点)</span></label>
+        <a v-if="tokenForm.node_filter.length" href="javascript:;" style="font-size:12px" @click="tokenForm.node_filter=[]">清空已选 ({{tokenForm.node_filter.length}})</a>
+      </div>
+      <div v-if="poolNodes.length" class="chip-box" style="max-height:168px;overflow-y:auto">
+        <label v-for="n in poolNodes" :key="n.id" class="pick-chip" :class="{on: tokenForm.node_filter.includes(n.id)}">
+          <input type="checkbox" :value="n.id" v-model="tokenForm.node_filter">
+          <span v-if="isWin" class="reg-code" :data-r="n.region" style="margin-right:2px">{{regCode(n.region)}}</span>
+          <span v-else>{{flags[n.region]||''}}</span>
+          <span>{{n.name}}</span>
+          <span class="tag" :class="n.type" style="padding:0 6px;font-size:10.5px">{{n.type}}</span>
+        </label>
       </div>
 
       <div class="grid3">
@@ -1054,7 +1154,7 @@
         <div><label>Include 正则 (仅保留匹配项)</label><input class="mono" v-model="tokenForm.include_regex" placeholder="日本|香港"></div>
         <div><label>Exclude 正则 (剔除匹配项)</label><input class="mono" v-model="tokenForm.exclude_regex" placeholder="test|备用"></div>
       </div>
-      <div class="row" style="justify-content:flex-end;margin-top:16px">
+      <div class="row" style="justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid var(--border2)">
         <button @click="tokenModal=null">取消</button>
         <button class="primary" @click="saveToken">保存令牌</button>
       </div>
@@ -1357,9 +1457,11 @@
         <input class="mono" v-model="officeIpsText" placeholder="如：111.9.33.25/32, 183.220.89.162/32">
 
         <label>📕 小红书运营允许切换的合规地区池 (物理剔除国内直连与香港，默认首项为美国)</label>
-        <div class="row" style="gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
-          <label v-for="code in ['us','uk','nz','it','au','de','sg']" :key="code" style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--fg)">
-            <input type="checkbox" :value="code" v-model="policyForm.xhs_allowed_regions"> {{flags[code]||''}} {{(regionOpts.find(r=>r.v===code)||{}).n||code}}
+        <div class="chip-box">
+          <label v-for="code in ['us','uk','nz','it','au','de','sg']" :key="code" class="pick-chip" :class="{on: (policyForm.xhs_allowed_regions||[]).includes(code)}">
+            <input type="checkbox" :value="code" v-model="policyForm.xhs_allowed_regions">
+            <span v-if="isWin" class="reg-code" :data-r="code">{{regCode(code)}}</span><span v-else>{{flags[code]||''}}</span>
+            <span>{{(regionOpts.find(r=>r.v===code)||{}).n||code}}</span>
           </label>
         </div>
 
@@ -1650,7 +1752,7 @@ createApp({
         {v:'amber',   s:'流金', n:'曜石流金'},
         {v:'neon',    s:'霓虹', n:'赛博霓虹'},
       ],
-      logoSvg: `<svg width="22" height="22" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M16 32L44 15v34L16 32z" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="round"/><circle cx="16" cy="32" r="5.5" fill="var(--accent)"/><circle cx="44" cy="15" r="5" fill="var(--accent2)"/><circle cx="44" cy="49" r="5" fill="var(--accent2)"/></svg>`,
+      logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.15)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.8" fill="var(--accent)"/><circle cx="42" cy="18" r="4.2" fill="var(--accent2)"/><circle cx="42" cy="46" r="4.2" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="#fff"/></svg>`,
       icons:{
         home:'<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>',
         building:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8h2m2 0h2M9 12h2m2 0h2M9 16h2m2 0h2"/></svg>',
@@ -1679,6 +1781,7 @@ createApp({
         monitor:'<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
       },
       flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',it:'🇮🇹',other:'🌐'},
+      isWin: /Windows/i.test(navigator.userAgent||''),
       subBase: location.origin,
       regionOpts:[{v:'jp',n:'日本'},{v:'hk',n:'香港'},{v:'us',n:'美国'},{v:'sg',n:'新加坡'},
         {v:'kr',n:'韩国'},{v:'au',n:'澳洲'},{v:'nz',n:'新西兰'},{v:'tw',n:'台湾'},
