@@ -916,6 +916,49 @@ class BackendTests(unittest.TestCase):
                 self.assertIn(cmd, calls)
 
 
+
+    def test_p15_dual_xray_client_split_schemes_and_nekobox_ua(self):
+        # 1. 同一员工名下同时存在老核 xray (no_sr=True) 与新核 xray-new (sr_only=True)
+        models.create_node(dict(
+            name='tff-sjc-1-Reality', type='reality', server='198.51.100.20', port=26513,
+            region='us', pool='corp', multi_user=True,
+            params=dict(uuid='u-old', pbk='a'*43, sni='gateway.icloud.com', no_sr=True),
+        ))
+        models.create_node(dict(
+            name='tff-sjc-1-SR-Reality', type='reality', server='198.51.100.20', port=28513,
+            region='us', pool='corp', multi_user=True,
+            params=dict(uuid='u-new', pbk='b'*43, sni='gateway.icloud.com', sr_only=True),
+        ))
+        tok = models.create_token(label='林工', pool='corp')
+
+        # Clash / Loon / QuanX / NekoBox 只拿 26513 (老核兼容线)，绝不混入 28513
+        for path in (f'/sub/{tok}/clash.yaml', f'/sub/{tok}/loon.lcf', f'/sub/{tok}/quanx.conf', f'/sub/{tok}/quanx-nodes.txt'):
+            r = self.client.get(path)
+            body = r.data.decode()
+            self.assertIn('26513', body, path)
+            self.assertNotIn('28513', body, path)
+
+        # Shadowrocket 只拿 28513 (新核专享线) 且 Content-Disposition 后缀为标准 .conf
+        import base64 as _b64
+        sr_raw = _b64.b64decode(self.client.get(f'/sub/{tok}/nodes.txt').data).decode()
+        self.assertIn(':28513?', sr_raw)
+        self.assertNotIn(':26513?', sr_raw)
+        r_sr_conf = self.client.get(f'/sub/{tok}/shadowrocket.conf')
+        self.assertIn('.conf', r_sr_conf.headers.get('Content-Disposition', ''))
+
+        # NekoBox UA 访问 /sub/<tok> 或误贴 /sub/<tok>/guide 均必须拿到 Base64 URI 而非 singbox.json 或 HTML
+        for url in (f'/sub/{tok}', f'/sub/{tok}/guide'):
+            r_nb = self.client.get(url, headers={'User-Agent': 'NekoBox/1.3.4 (Prefer ClashMeta)'})
+            decoded = _b64.b64decode(r_nb.data).decode()
+            self.assertIn('vless://', decoded)
+            self.assertIn(':26513?', decoded)
+
+        # 引导页包含标准保留 = 填充的 b64Std、Loon/圈X 专属 Scheme 以及单节点原生 vless:// 列表
+        guide = self.client.get(f'/sub/{tok}/guide').data.decode()
+        for kw in ('loon://import?sub=', 'quantumult-x:///add-resource?remote-resource=', 'b64Std(', 'directNodesCard', 'vless://'):
+            self.assertIn(kw, guide)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

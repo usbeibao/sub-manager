@@ -1673,7 +1673,7 @@ window.addEventListener('error', function(e){
     <div class="modal" style="max-width:360px;text-align:center">
       <div class="sheet-grip"></div>
       <h2 style="justify-content:center">{{qrModal.label}}</h2>
-      <p class="muted" style="font-size:12px;margin:6px 0 14px">使用手机相机或代理客户端扫码</p>
+      <p class="muted" style="font-size:12px;margin:6px 0 14px">请用手机系统相机 / 微信扫码打开向导页（代理软件内置扫一扫请点向导页内各软件专属码或单节点码）</p>
       <div v-html="qrModal.svg" style="display:inline-block;background:#fff;padding:14px;border-radius:12px"></div>
       <div class="sublink" style="margin-top:12px">{{qrModal.url}}</div>
       <div class="row" style="justify-content:center;margin-top:14px">
@@ -2543,7 +2543,11 @@ createApp({
     copySub(t){ this.copyModal=t; },
     baseForToken(t){ return (t && t.pool==='corp' && this.corpPolicy.corp_sub_base_url) ? this.corpPolicy.corp_sub_base_url.replace(/\/$/,'') : this.subBase; },
     guideUrl(t){ return `${this.baseForToken(t)}/sub/${t.token}/guide`; },
-    subUrl(t,fmt){ return `${this.baseForToken(t)}/sub/${t.token}?target=${fmt}`; },
+    subUrl(t,fmt){
+      const extMap = {clash:'/clash.yaml',singbox:'/singbox.json','clash-classic':'/clash-classic.yaml',stash:'/stash.yaml',loon:'/loon.lcf',quanx:'/quanx.conf','shadowrocket-conf':'/shadowrocket.conf',shadowrocket:'/nodes.txt',v2ray:'/v2ray.txt',nekobox:'/nekobox.txt'};
+      const suffix = extMap[fmt] || ('?target=' + fmt);
+      return `${this.baseForToken(t)}/sub/${t.token}${suffix}`;
+    },
     async rotateToken(t){
       if(!confirm(`确认重置「${t.label||'无备注'}」的订阅链接？\n重置后旧链接立即失效(404)，备注与节点筛选条件完整保留。`)) return;
       try{

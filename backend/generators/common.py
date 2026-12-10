@@ -43,7 +43,10 @@ CLIENT_SUPPORT = {
     "shadowrocket":{"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},
     "shadowrocket-conf": {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},
     "loon":        {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2"},  # tuic 不稳, 排除
-    "quanx":       {"reality", "vless", "vmess", "shadowsocks", "trojan"},               # hy2/tuic 不支持
+    "quanx":       {"reality", "vless", "vmess", "shadowsocks", "trojan"},
+    "quanx-nodes": {"reality", "vless", "vmess", "shadowsocks", "trojan"},
+    "loon-nodes":  {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2"},
+    "nekobox":     {"reality", "vless", "vmess", "shadowsocks", "trojan", "hysteria2", "tuic"},               # hy2/tuic 不支持
 }
 
 # 协议类型归一 (数据库 type -> 能力标签)
@@ -61,18 +64,24 @@ TYPE_TO_CAP = {
 
 
 # 仅原生支持 Xray XHTTP (SplitHTTP) 传输层的客户端目标
-XHTTP_CAPABLE_TARGETS = {"clash", "v2ray", "shadowrocket", "shadowrocket-conf"}
+XHTTP_CAPABLE_TARGETS = {"clash", "v2ray", "nekobox", "shadowrocket", "shadowrocket-conf"}
 
 
 def filter_nodes_for_client(nodes, target):
-    """剔除目标客户端不支持的协议或传输层 (如 xhttp 自动对 sing-box/圈X/Loon/Stash 隐藏防导入崩溃)"""
+    """剔除目标客户端不支持的协议、传输层及双版本内核互斥节点 (sr_only / no_sr)"""
     supported = CLIENT_SUPPORT.get(target, set())
+    is_sr = target in ("shadowrocket", "shadowrocket-conf")
     out = []
     for n in nodes:
         cap = TYPE_TO_CAP.get(n["type"], n["type"])
         if cap not in supported:
             continue
-        net = str((n.get("params") or {}).get("network") or "tcp").lower()
+        p = n.get("params") or {}
+        if p.get("sr_only") and not is_sr:
+            continue
+        if p.get("no_sr") and is_sr:
+            continue
+        net = str(p.get("network") or "tcp").lower()
         if net in ("xhttp", "splithttp") and target not in XHTTP_CAPABLE_TARGETS:
             continue
         out.append(n)

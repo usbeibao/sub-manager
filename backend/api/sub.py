@@ -1,7 +1,9 @@
 """
-订阅出口 — 支持 personal / corp 双空间硬隔离、员工专属 UUID 注入与小红书多国策略。
+订阅出口 — 支持 personal / corp 双空间硬隔离、双版本 Xray 客户端自适应与全端交付。
 """
+import base64
 import os
+from urllib.parse import quote as url_quote
 from flask import Blueprint, request, Response, jsonify
 
 import models
@@ -14,25 +16,53 @@ bp = Blueprint("sub", __name__)
 SUBCONVERTER_URL = os.environ.get("SUBCONVERTER_URL", "")
 CONTENT_TYPE = "text/plain; charset=utf-8"
 
-VALID_TARGETS = ("clash", "clash-classic", "singbox", "v2ray", "loon", "quanx",
-                 "shadowrocket", "shadowrocket-conf", "stash", "clash-nodes")
+VALID_TARGETS = (
+    "clash", "clash-classic", "singbox", "v2ray", "nekobox",
+    "loon", "loon-nodes", "quanx", "quanx-nodes",
+    "shadowrocket", "shadowrocket-conf", "stash", "clash-nodes",
+)
 
 EXT_TARGET_MAP = {
     "clash.yaml": "clash",
     "clash-classic.yaml": "clash-classic",
     "stash.yaml": "stash",
     "loon.lcf": "loon",
+    "loon.conf": "loon",
+    "loon-nodes.txt": "loon-nodes",
     "quanx.conf": "quanx",
+    "quanx-nodes.txt": "quanx-nodes",
     "shadowrocket.conf": "shadowrocket-conf",
     "nodes.txt": "shadowrocket",
+    "v2ray.txt": "v2ray",
+    "nekobox.txt": "nekobox",
     "singbox.json": "singbox",
 }
+
+TARGET_FILE_EXT = {
+    "clash": "yaml", "clash-classic": "yaml", "stash": "yaml", "clash-nodes": "yaml",
+    "singbox": "json", "loon": "conf", "quanx": "conf", "shadowrocket-conf": "conf",
+}
+
+PROXY_CLIENT_UA_KWS = (
+    "shadowrocket", "clash", "mihomo", "flclash", "loon", "quantumult",
+    "sing-box", "singbox", "sfi/", "sfa/", "sfm/", "hiddify",
+    "nekobox", "nekoray", "v2ray", "stash", "surge", "surfboard",
+)
+
+
+def is_proxy_client_ua(ua: str) -> bool:
+    low = (ua or "").lower()
+    return any(k in low for k in PROXY_CLIENT_UA_KWS)
 
 
 def detect_target(ua):
     ua = (ua or "").lower()
-    if any(k in ua for k in ("sing-box", "singbox", "sfi/", "sfa/", "sfm/", "hiddify", "nekobox")):
+    if "nekobox" in ua or "nekoray" in ua:
+        return "nekobox"
+    if any(k in ua for k in ("sing-box", "singbox", "sfi/", "sfa/", "sfm/", "hiddify")):
         return "singbox"
+    if "stash" in ua:
+        return "stash"
     if "clash" in ua or "mihomo" in ua or "meta" in ua:
         return "clash"
     if "loon" in ua:
@@ -68,8 +98,12 @@ def _render(nodes, target, pool="personal", tok=None, corp_policy=None):
         )
     if target == "clash-nodes":
         return clash.generate_nodes(nodes)
+    if target == "loon-nodes":
+        return loon.build_nodes(nodes)
     if target == "loon":
         return loon.generate(nodes, models.get_template("loon", pool=pool))
+    if target == "quanx-nodes":
+        return quanx.build_nodes(nodes)
     if target == "quanx":
         return quanx.generate(nodes, models.get_template("quanx", pool=pool))
     if target == "shadowrocket-conf":
@@ -93,7 +127,6 @@ def build_subscription(nodes, target, pool="personal", tok=None, corp_policy=Non
 
 
 def resolve_nodes(tok, include_override=None, exclude_override=None):
-    """六层收窄 + 双空间硬隔离 + 员工专属 UUID 注入"""
     pool = models.normalize_pool((tok or {}).get("pool"))
     nodes = models.list_nodes(only_enabled=True, pool=pool)
     nodes = common.bind_nodes_for_token(nodes, tok)
@@ -104,22 +137,43 @@ def resolve_nodes(tok, include_override=None, exclude_override=None):
     return nodes
 
 
+def _build_direct_uri_items(nodes, target_key: str) -> list[dict]:
+    filtered = common.filter_nodes_for_client(nodes, target_key)
+    counter = {}
+    items = []
+    for n in filtered[:40]:
+        if common.is_placeholder(n):
+            continue
+        disp = common.node_display_name(n, counter)
+        try:
+            raw_b64 = base64_uri.generate([n]).strip()
+            uri = base64.b64decode(raw_b64).decode("utf-8").strip()
+        except Exception:
+            uri = ""
+        if uri:
+            items.append({"name": disp, "type": n.get("type", ""), "port": n.get("port"), "uri": uri})
+    return items
+
+
 def _serve_guide(tok, status):
     if status not in ("ok", "expired"):
         return Response("subscription not found", status=404)
     policy = models.get_corp_policy() if (tok or {}).get("pool") == "corp" else None
     base_url = (policy.get("corp_sub_base_url") if policy else "") or request.url_root
     nodes = resolve_nodes(tok) if status == "ok" else []
-    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "loon", "quanx", "shadowrocket", "v2ray")}
-    try:
-        html_body = render_guide_html(base_url, tok, status, counts, corp_policy=policy)
-    except TypeError:
-        html_body = render_guide_html(base_url, tok, status, counts)
+    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "loon", "quanx", "shadowrocket", "v2ray", "nekobox")}
+    direct_nodes = {
+        "general": _build_direct_uri_items(nodes, "nekobox"),
+        "sr": _build_direct_uri_items(nodes, "shadowrocket"),
+    }
+    html_body = render_guide_html(base_url, tok, status, counts, corp_policy=policy, direct_nodes=direct_nodes)
     return Response(html_body, content_type="text/html; charset=utf-8")
 
 
 @bp.get("/sub/<token>/guide")
 def subscribe_guide(token):
+    if is_proxy_client_ua(request.headers.get("User-Agent", "")):
+        return subscribe(token)
     tok = models.get_token(token)
     return _serve_guide(tok, models.token_status(tok))
 
@@ -152,7 +206,6 @@ def subscribe(token, forced_target=None):
     if status != "ok":
         return Response("subscription not found", status=404)
 
-    # 若企业策略开启了 IP 超限自动暂停，返回明确占位提示节点
     if pool == "corp" and corp_policy.get("ip_over_action") == "pause" and tok.get("ip_over"):
         target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
         hint = [dict(common.PLACEHOLDER_NODE)]
@@ -197,10 +250,10 @@ def subscribe(token, forced_target=None):
         f"upload={up_bytes}; download={down_bytes}; total={total_bytes}; expire={expire_ts}"
     )
     resp.headers["Profile-Update-Interval"] = "12"
-    from urllib.parse import quote as _q
     label = tok.get("label") or "sub"
+    fext = TARGET_FILE_EXT.get(target, "txt")
     resp.headers["Content-Disposition"] = (
-        f"attachment; filename=\"sub.{target}\"; filename*=UTF-8''{_q(label)}.{target}"
+        'attachment; filename="sub.' + fext + '"; filename*=UTF-8\'\'' + url_quote(label) + '.' + fext
     )
     return resp
 
@@ -211,7 +264,7 @@ def sub_info(token):
     if not models.token_valid(tok):
         return jsonify({"error": "invalid token"}), 404
     nodes = resolve_nodes(tok)
-    info = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "v2ray", "loon", "quanx")}
+    info = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "v2ray", "loon", "quanx", "shadowrocket")}
     return jsonify({"label": tok.get("label"), "pool": tok.get("pool"), "counts": info})
 
 
@@ -241,6 +294,6 @@ def admin_preview():
 
     corp_policy = models.get_corp_policy() if pool == "corp" else None
     body = build_subscription(nodes, target, pool=pool, tok=tok, corp_policy=corp_policy)
-    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "v2ray", "loon", "quanx")}
-    preview = body if len(body) < 25000 else body[:25000] + "\n...(预览截断, 完整内容见订阅URL)"
+    counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "v2ray", "loon", "quanx", "shadowrocket")}
+    preview = body if len(body) < 25000 else (body[:25000] + "\n...(预览截断, 完整内容见订阅URL)")
     return jsonify({"target": target, "pool": pool, "content": preview, "counts": counts, "total": len(nodes)})

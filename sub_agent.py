@@ -33,7 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "3.4"
+VERSION = "3.5"
 DEFAULT_ENV_FILE = Path("/etc/sub-agent/agent.env")
 DEFAULT_STATE_DIR = Path("/var/lib/sub-agent")
 SERVICE_NAME = "sub-agent.service"
@@ -122,7 +122,11 @@ def load_env_config(path: Path) -> dict:
         "REPORT_NIC": os.environ.get("REPORT_NIC", "1"),
         "XRAY_SERVICE": os.environ.get("XRAY_SERVICE", "xray-new"),
         "XRAY_BIN": os.environ.get("XRAY_BIN", "/usr/local/bin/xray-new"),
-        "XRAY_CONFIG": os.environ.get("XRAY_CONFIG", "/usr/local/etc/xray-new/config.json"),
+        "XRAY_CONFIG": os.environ.get("XRAY_CONFIG", "/usr/local/etc/xray/config.json"),
+        "XRAY_NEW_SERVICE": os.environ.get("XRAY_NEW_SERVICE", ""),
+        "XRAY_NEW_BIN": os.environ.get("XRAY_NEW_BIN", "/usr/local/bin/xray-new"),
+        "XRAY_NEW_CONFIG": os.environ.get("XRAY_NEW_CONFIG", "/usr/local/etc/xray-new/config.json"),
+        "XRAY_NEW_API_PORT": os.environ.get("XRAY_NEW_API_PORT", "10185"),
         "KEEP_STATIC_CLIENTS": os.environ.get("KEEP_STATIC_CLIENTS", "1"),
         "API_PORT": os.environ.get("API_PORT", "10085"),
         "SHAPER_PORT": os.environ.get("SHAPER_PORT", "10086"),
@@ -250,7 +254,9 @@ def _managed_auth_inbounds(inbounds: list) -> list:
         ib_port = int(ib.get("port")) if str(ib.get("port") or "").isdigit() else 0
         if not is_public_inbound(ib) and ib_port not in forwarded_loopback_ports:
             continue
-        if str(ib.get("protocol") or "").lower() in ("vless", "vmess", "trojan"):
+        proto = str(ib.get("protocol") or "").lower()
+        sec = str((ib.get("streamSettings") or {}).get("security") or "").lower()
+        if proto in ("vless", "vmess", "trojan") and sec in ("reality", "tls"):
             selected.append(ib)
     return selected
 
@@ -265,6 +271,8 @@ def transform_xray_config(
     shaper_port: int = 10086,
     shaper_secret: str = "sm-local-secret",
     keep_static_clients: bool = True,
+    enable_routing_api: bool = True,
+    enable_online_stats: bool = True,
 ) -> dict:
     doc = strip_agent_artifacts(base_doc)
     if "stats" not in doc:
@@ -279,9 +287,13 @@ def transform_xray_config(
         lv_obj = levels.setdefault(lv, {})
         lv_obj["statsUserUplink"] = True
         lv_obj["statsUserDownlink"] = True
-        lv_obj["statsUserOnline"] = True
+        if enable_online_stats:
+            lv_obj["statsUserOnline"] = True
+        else:
+            lv_obj.pop("statsUserOnline", None)
 
-    doc["api"] = {"tag": "sm-api", "services": ["HandlerService", "StatsService", "RoutingService"]}
+    svcs = ["HandlerService", "StatsService"] + (["RoutingService"] if enable_routing_api else [])
+    doc["api"] = {"tag": "sm-api", "services": svcs}
 
     inbounds = doc.setdefault("inbounds", [])
     auth_inbounds = _managed_auth_inbounds(inbounds)
@@ -848,11 +860,14 @@ def query_xray_user_stats(xray_bin: str, api_port: int, reset: bool = True) -> d
 
 
 def validate_xray_candidate(xray_bin: str, candidate_doc: dict):
+    env = dict(os.environ)
+    if "XRAY_LOCATION_ASSET" not in env and Path("/usr/local/share/xray/geosite.dat").is_file():
+        env["XRAY_LOCATION_ASSET"] = "/usr/local/share/xray"
     with tempfile.TemporaryDirectory(prefix="sub-agent-check-") as td:
         cfg_file = Path(td) / "config.json"
         cfg_file.write_text(json.dumps(candidate_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         proc = subprocess.run([xray_bin, "run", "-test", "-config", str(cfg_file)],
-                              capture_output=True, text=True, timeout=15)
+                              capture_output=True, text=True, timeout=15, env=env)
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout or "").strip()[-1500:]
             raise RuntimeError(f"Xray 候选配置校验未通过: {err}")
@@ -1065,11 +1080,39 @@ class AgentController:
             else:
                 atomic_write_preserve(self.orig_backup, raw_bytes)
 
+    def _secondary_ctrl(self):
+        s_svc = (self.cfg.get("XRAY_NEW_SERVICE") or "").strip()
+        s_cfg = (self.cfg.get("XRAY_NEW_CONFIG") or "").strip()
+        if not s_svc or not s_cfg or s_svc == self.cfg["XRAY_SERVICE"] or not Path(s_cfg).is_file():
+            return None
+        sub_cfg = dict(self.cfg)
+        sub_cfg.update({
+            "XRAY_SERVICE": s_svc,
+            "XRAY_BIN": self.cfg.get("XRAY_NEW_BIN") or "/usr/local/bin/xray-new",
+            "XRAY_CONFIG": s_cfg,
+            "API_PORT": str(self.cfg.get("XRAY_NEW_API_PORT") or "10185"),
+            "STATE_DIR": str(self.state_dir / "xray_new"),
+            "REPORT_NIC": "0",
+            "XRAY_NEW_SERVICE": "",
+        })
+        return AgentController(sub_cfg)
+
     def push_nodes(self) -> dict:
         _, _, doc = self.load_live_doc()
         server_addr = self.cfg["NODE_DOMAIN"].strip() or detect_public_ipv4()
         pool_val = "corp" if self.cfg.get("NODE_POOL") != "personal" else "personal"
         nodes = extract_corp_nodes(doc, server_addr, self.cfg["NODE_NAME"], self.cfg["NODE_REGION"], pool=pool_val)
+        sec_ctrl = self._secondary_ctrl()
+        if sec_ctrl is not None:
+            _, _, doc_new = sec_ctrl.load_live_doc()
+            sr_nodes = extract_corp_nodes(doc_new, server_addr, f"{self.cfg['NODE_NAME']}-SR", self.cfg["NODE_REGION"], pool=pool_val)
+            if sr_nodes:
+                for n in nodes:
+                    n["params"]["no_sr"] = True
+                for sn in sr_nodes:
+                    sn["source_key"] = "sr-" + sn["source_key"]
+                    sn["params"]["sr_only"] = True
+                nodes.extend(sr_nodes)
         if not nodes:
             raise RuntimeError(f"未在 {self.cfg['XRAY_CONFIG']} 中发现对外公网受管入站")
         res = http_json("POST", f"{self.cfg['SUB_API']}/api/nodes/push", self.cfg["PUSH_TOKEN"], {
@@ -1082,7 +1125,8 @@ class AgentController:
     def _collect_and_merge_stats(self, live_doc: dict):
         if live_doc.get("api", {}).get("tag") != "sm-api":
             return
-        api_port = int(self.cfg["API_PORT"])
+        api_ib = next((ib for ib in live_doc.get("inbounds", []) if ib.get("tag") == "sm-api-in"), None)
+        api_port = int(api_ib["port"]) if (api_ib and str(api_ib.get("port") or "").isdigit()) else int(self.cfg["API_PORT"])
         delta = query_xray_user_stats(self.cfg["XRAY_BIN"], api_port, reset=True)
         for tid, pair in delta.items():
             cur = self.pending_stats.setdefault(tid, {"up": 0, "down": 0})
@@ -1191,14 +1235,60 @@ class AgentController:
             self._save_runtime_state(mem)
             return True
 
+    def _apply_local_only(self, users, l7_block, l7_rules_cfg, shaper_secret: str, dry_run: bool = False) -> dict:
+        cfg_path, raw_bytes, live_doc = self.load_live_doc()
+        caps = self.api_caps()
+        has_rt_api = "adrules" in caps
+        has_on_api = ("statsonline" in caps) or ("statsonlineiplist" in caps)
+        candidate = transform_xray_config(
+            live_doc, users, l7_block, l7_rules=l7_rules_cfg,
+            api_port=int(self.cfg["API_PORT"]), shaper_port=int(self.cfg["SHAPER_PORT"]),
+            shaper_secret=shaper_secret, keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
+            enable_routing_api=has_rt_api, enable_online_stats=has_on_api,
+        )
+        validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
+        changed = canonical_hash(live_doc) != canonical_hash(candidate)
+        if dry_run or not changed:
+            return {"changed": changed, "reload_mode": "noop"}
+        new_bytes = (json.dumps(candidate, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        proc_sig = get_service_proc_sig(self.cfg["XRAY_SERVICE"])
+        if proc_sig and self._try_hot_apply(live_doc, candidate, proc_sig):
+            atomic_write_preserve(cfg_path, new_bytes)
+            return {"changed": True, "reload_mode": "hot"}
+        self.ensure_original_backup(raw_bytes, live_doc)
+        atomic_write_preserve(cfg_path, new_bytes)
+        try:
+            restart_xray_checked(self.cfg["XRAY_SERVICE"])
+            new_sig = get_service_proc_sig(self.cfg["XRAY_SERVICE"])
+            if new_sig:
+                self._save_runtime_state(build_mem_state_from_doc(candidate, new_sig))
+            return {"changed": True, "reload_mode": "restart"}
+        except Exception:
+            atomic_write_preserve(cfg_path, raw_bytes)
+            subprocess.run(["systemctl", "restart", self.cfg["XRAY_SERVICE"]], capture_output=True)
+            raise
+
     def sync_once(self, shaper: LocalShaperServer | None = None, dry_run: bool = False) -> dict:
         remote = http_json("GET", f"{self.cfg['SUB_API']}/api/agent/config", self.cfg["PUSH_TOKEN"])
         users, l7_block, l7_rules_cfg = remote.get("users") or [], remote.get("l7_block") or {}, remote.get("l7_rules")
         cfg_path, raw_bytes, live_doc = self.load_live_doc()
+        sec_ctrl = self._secondary_ctrl()
 
         if not dry_run:
             self.ensure_original_backup(raw_bytes, live_doc)
             self._collect_and_merge_stats(live_doc)
+            if sec_ctrl is not None:
+                _, rb2, ld2 = sec_ctrl.load_live_doc()
+                sec_ctrl.ensure_original_backup(rb2, ld2)
+                sec_ctrl._collect_and_merge_stats(ld2)
+                for tid, pair in sec_ctrl.pending_stats.items():
+                    cur = self.pending_stats.setdefault(tid, {"up": 0, "down": 0})
+                    cur["up"] += pair["up"]; cur["down"] += pair["down"]
+                sec_ctrl.pending_stats.clear()
+                for tid, ips in sec_ctrl.pending_online.items():
+                    self.pending_online.setdefault(tid, set()).update(ips)
+                sec_ctrl.pending_online.clear()
+
             if str(self.cfg.get("REPORT_NIC", "1")) == "1":
                 nd = self.nic_tracker.sample_delta()
                 if nd:
@@ -1228,14 +1318,18 @@ class AgentController:
         if shaper is not None:
             shaper.set_rates(rate_map)
 
+        caps = self.api_caps()
+        has_rt_api = "adrules" in caps
+        has_on_api = ("statsonline" in caps) or ("statsonlineiplist" in caps)
         candidate = transform_xray_config(
             live_doc, users, l7_block, l7_rules=l7_rules_cfg,
             api_port=int(self.cfg["API_PORT"]), shaper_port=int(self.cfg["SHAPER_PORT"]),
             shaper_secret=self.get_shaper_secret(), keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
+            enable_routing_api=has_rt_api, enable_online_stats=has_on_api,
         )
         try:
             validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
-        except RuntimeError as exc:
+        except RuntimeError:
             if isinstance(l7_rules_cfg, dict) and ("geosite:" in str(l7_rules_cfg) or "geoip:" in str(l7_rules_cfg)):
                 fallback_l7 = copy.deepcopy(l7_rules_cfg)
                 for k in ("allow_domains", "block_domains", "hard_block_ips", "cn_return_ips"):
@@ -1244,14 +1338,21 @@ class AgentController:
                     live_doc, users, l7_block, l7_rules=fallback_l7,
                     api_port=int(self.cfg["API_PORT"]), shaper_port=int(self.cfg["SHAPER_PORT"]),
                     shaper_secret=self.get_shaper_secret(), keep_static_clients=(str(self.cfg["KEEP_STATIC_CLIENTS"]) == "1"),
+                    enable_routing_api=has_rt_api, enable_online_stats=has_on_api,
                 )
                 validate_xray_candidate(self.cfg["XRAY_BIN"], candidate)
             else:
                 raise
 
+        sec_changed, sec_mode = False, "noop"
+        if sec_ctrl is not None:
+            sec_res = sec_ctrl._apply_local_only(users, l7_block, l7_rules_cfg, self.get_shaper_secret(), dry_run=dry_run)
+            sec_changed, sec_mode = sec_res["changed"], sec_res["reload_mode"]
+
         changed = canonical_hash(live_doc) != canonical_hash(candidate)
         summary = {"users": len(users), "throttled": len(rate_map), "online": len(self.last_online_tids),
-                   "changed": changed, "reload_mode": "noop", "service": self.cfg["XRAY_SERVICE"]}
+                   "changed": (changed or sec_changed), "reload_mode": sec_mode if sec_changed else "noop",
+                   "service": self.cfg["XRAY_SERVICE"]}
         if dry_run or not changed:
             return summary
 

@@ -118,3 +118,53 @@ static=节点选择, {choices}
 [filter_local]
 final, 节点选择
 """
+
+
+def generate_corp(nodes, xhs_default_region="", xhs_allowed_regions=None):
+    """企业空间 Quantumult X 动态配置：自动剔除空地区分组，主走美国并内置小红书防穿帮规则。"""
+    node_text, groups_by_region = _build_nodes_with_tags(nodes)
+    pref_order = ["us", "hk", "au", "sg", "jp", "uk", "nz", "it", "de", "kr", "tw", "other"]
+    present = sorted(groups_by_region.keys(), key=lambda r: pref_order.index(r) if r in pref_order else 99)
+
+    policy_lines = []
+    reg_gnames = {}
+    for r in present:
+        gname = f"{region_label(r)}节点"
+        reg_gnames[r] = gname
+        policy_lines.append(f"url-latency-benchmark={gname}, {', '.join(groups_by_region[r])}, check-interval=300, tolerance=50")
+
+    main_choices = [reg_gnames[r] for r in present] + ["direct"]
+    allowed = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
+    if xhs_default_region in allowed:
+        allowed = [xhs_default_region] + [r for r in allowed if r != xhs_default_region]
+    xhs_choices = [reg_gnames[r] for r in allowed if r in reg_gnames] or ["reject"]
+
+    return f"""[general]
+server_check_url=http://www.gstatic.com/generate_204
+dns_exclusion_list=*.cmpassport.com, *.jegotrip.com.cn, *.icitymobile.mobi, id6.me
+
+[dns]
+server=223.5.5.5
+server=119.29.29.29
+
+[server_local]
+{node_text}
+
+[policy]
+static=🚀 办公主选, {', '.join(main_choices)}
+static=📕 小红书运营, {', '.join(xhs_choices)}
+{chr(10).join(policy_lines)}
+
+[filter_local]
+host-suffix, xiaohongshu.com, 📕 小红书运营
+host-suffix, xhscdn.com, 📕 小红书运营
+host-suffix, xhslink.com, 📕 小红书运营
+host-suffix, rednote.com, 📕 小红书运营
+host-keyword, xiaohongshu, 📕 小红书运营
+host-suffix, cn, direct
+ip-cidr, 10.0.0.0/8, direct
+ip-cidr, 172.16.0.0/12, direct
+ip-cidr, 192.168.0.0/16, direct
+geoip, cn, direct
+final, 🚀 办公主选
+"""

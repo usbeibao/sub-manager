@@ -128,3 +128,50 @@ dns-server = system
 GEOIP,CN,DIRECT
 FINAL,节点选择
 """
+
+
+def generate_corp(nodes, xhs_default_region="", xhs_allowed_regions=None):
+    """企业空间 Loon 动态配置：自动剔除空地区分组，主走美国并内置小红书合规地区锁定。"""
+    node_text, groups_by_region = _build_nodes_with_names(nodes)
+    pref_order = ["us", "hk", "au", "sg", "jp", "uk", "nz", "it", "de", "kr", "tw", "other"]
+    present = sorted(groups_by_region.keys(), key=lambda r: pref_order.index(r) if r in pref_order else 99)
+
+    group_lines = []
+    reg_gnames = {}
+    for r in present:
+        gname = f"{region_label(r)}节点"
+        reg_gnames[r] = gname
+        group_lines.append(f"{gname} = url-test, {', '.join(groups_by_region[r])}, url=http://www.gstatic.com/generate_204, interval=300")
+
+    main_choices = [reg_gnames[r] for r in present] + ["DIRECT"]
+    allowed = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
+    if xhs_default_region in allowed:
+        allowed = [xhs_default_region] + [r for r in allowed if r != xhs_default_region]
+    xhs_choices = [reg_gnames[r] for r in allowed if r in reg_gnames] or ["REJECT"]
+
+    return f"""[General]
+ip-mode = v4-only
+dns-server = 223.5.5.5, 119.29.29.29
+doh-server = https://dns.alidns.com/dns-query
+proxy-test-url = http://www.gstatic.com/generate_204
+internet-test-url = http://connect.rom.miui.com/generate_204
+skip-proxy = 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 127.0.0.1, localhost, *.local
+
+[Proxy]
+{node_text}
+
+[Proxy Group]
+🚀 办公主选 = select, {', '.join(main_choices)}
+📕 小红书运营 = select, {', '.join(xhs_choices)}
+{chr(10).join(group_lines)}
+
+[Rule]
+DOMAIN-SUFFIX,xiaohongshu.com,📕 小红书运营
+DOMAIN-SUFFIX,xhscdn.com,📕 小红书运营
+DOMAIN-SUFFIX,xhslink.com,📕 小红书运营
+DOMAIN-SUFFIX,rednote.com,📕 小红书运营
+DOMAIN-KEYWORD,xiaohongshu,📕 小红书运营
+DOMAIN-SUFFIX,cn,DIRECT
+GEOIP,CN,DIRECT
+FINAL,🚀 办公主选
+"""
