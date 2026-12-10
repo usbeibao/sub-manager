@@ -50,6 +50,23 @@ PROXY_CLIENT_UA_KWS = (
 )
 
 
+
+
+def extract_real_client_ip(req) -> str:
+    """兼容 Cloudflare CDN 与直连 Nginx：优先取经校验的非 CF 边缘真实客户端 IP。"""
+    cf_ip = (req.headers.get("CF-Connecting-IP") or "").strip()
+    x_real = (req.headers.get("X-Real-IP") or "").strip()
+    xff_first = (req.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    remote = (req.remote_addr or "").strip()
+    if x_real and not models.is_cloudflare_ip(x_real):
+        return x_real
+    if cf_ip and (not x_real or models.is_cloudflare_ip(x_real) or models.is_cloudflare_ip(remote) or remote in ("127.0.0.1", "::1", "")):
+        return cf_ip
+    if xff_first and not models.is_cloudflare_ip(xff_first):
+        return xff_first
+    return x_real or xff_first or remote
+
+
 def is_proxy_client_ua(ua: str) -> bool:
     low = (ua or "").lower()
     return any(k in low for k in PROXY_CLIENT_UA_KWS)
@@ -158,7 +175,8 @@ def _build_direct_uri_items(nodes, target_key: str) -> list[dict]:
 def _serve_guide(tok, status):
     if status not in ("ok", "expired"):
         return Response("subscription not found", status=404)
-    policy = models.get_corp_policy() if (tok or {}).get("pool") == "corp" else None
+    is_corp_tok = ((tok or {}).get("pool") == "corp")
+    policy = dict(models.get_corp_policy()) if is_corp_tok else models.get_client_downloads_config("personal")
     base_url = (policy.get("corp_sub_base_url") if policy else "") or request.url_root
     nodes = resolve_nodes(tok) if status == "ok" else []
     counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "loon", "quanx", "shadowrocket", "v2ray", "nekobox")}
@@ -212,8 +230,7 @@ def subscribe(token, forced_target=None):
         body = build_subscription_raw(hint, target, pool=pool, tok=tok, corp_policy=corp_policy)
         return Response(body, content_type=CONTENT_TYPE)
 
-    client_ip = (request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-                 or request.remote_addr or "")
+    client_ip = extract_real_client_ip(request)
     models.touch_token(token, ip=client_ip, ua=request.headers.get("User-Agent", ""))
     target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
     inc = request.args.get("include") if "include" in request.args else None

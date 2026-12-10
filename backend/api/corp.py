@@ -261,3 +261,18 @@ def agent_get_config():
                 final_users.append(u_prev)
     data["users"] = final_users
     return jsonify(data)
+
+
+@bp.get("/api/admin/downloads")
+@admin_required
+def admin_get_downloads():
+    pool = request.args.get("pool", "corp")
+    return jsonify(models.get_client_downloads_config(pool))
+
+
+@bp.put("/api/admin/downloads")
+@admin_required
+def admin_put_downloads():
+    data = request.get_json(force=True, silent=True) or {}
+    pool = data.get("pool") or request.args.get("pool", "corp")
+    return jsonify(models.set_client_downloads_config(pool, data))

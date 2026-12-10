@@ -58,7 +58,9 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
         "throttled": bool(tok.get("throttled")) if is_corp else False,
         "throttleRate": (tok.get("effective_throttle_rate") or "") if is_corp else "",
         "notice": (policy.get("onboarding_notice") or "") if is_corp else "",
-        "downloads": (policy.get("downloads") or {}) if is_corp else {},
+        "downloads": (policy.get("downloads") or {}),
+        "iosNote": (policy.get("ios_appstore_note") or ""),
+        "iosGuideUrl": (policy.get("ios_guide_url") or ""),
         "directNodes": direct_nodes or {"general": [], "sr": []},
         "urls": {
             "clash": f"{sub_root}/clash.yaml",
@@ -220,8 +222,8 @@ body{{background-color:var(--bg);background-image:var(--aurora);background-repea
   <div id="panel-macos" class="os-panel" style="display:none">
     <div id="dl-macos"></div>
     <div class="card">
-      <div class="card-hd"><span class="card-title">Shadowrocket (Mac 版小火箭)</span><span class="tag ok">Apple 芯片 Mac 首选 · 两步配齐</span></div>
-      <div class="desc">依次点按下方 ① 与 ② 即可自动导入（导入后在底部「配置」页点击下载的规则选<b>使用配置</b>）：</div>
+      <div class="card-hd"><span class="card-title">Shadowrocket (Mac 版小火箭)</span><span class="tag ok">Apple 芯片 Mac · App Store 获取</span></div>
+      <div class="desc">Mac 版小火箭需通过 <b>Mac App Store</b>（外区 Apple ID）安装；装好后依次点按 ① 与 ② 即可自动导入：</div>
       <div class="btns">
         <a class="btn pri" id="srMacStep1" href="#">① 一键导入节点</a>
         <button class="btn" onclick="openSchemeQr('sr','小火箭节点订阅','请用 Shadowrocket 内置扫一扫')">小火箭扫码</button>
@@ -472,20 +474,56 @@ function setTab(os){
   renderDirectNodes();
 }
 function renderDownloads(){
-  if(!DATA.isCorp || !DATA.downloads) return;
-  ['windows','macos','ios','android'].forEach(os=>{
-    const list = (DATA.downloads[os] || []).filter(x => x && (x.url || x.note));
+  const iosBox = document.getElementById('dl-ios');
+  if(iosBox){
+    const noteTxt = DATA.iosNote || 'iPhone / iPad 受苹果系统限制仅支持从 App Store 下载客户端（推荐 Shadowrocket 或 Loon）。请使用非国区 Apple ID 登录 App Store 搜索下载，切勿在系统「设置 → iCloud」中登录共享账号。';
+    const docBtn = DATA.iosGuideUrl ? `<div class="btns" style="margin-top:8px"><a class="btn sm blue" href="${esc(DATA.iosGuideUrl)}" target="_blank" rel="noopener">查看外区 Apple ID 获取说明 ↗</a></div>` : '';
+    iosBox.innerHTML = `<div class="card"><div class="card-hd"><span class="card-title">App Store 安装提示</span><span class="tag">iOS 仅限 App Store 安装</span></div><div class="desc" style="margin-bottom:0">${esc(noteTxt)}</div>${docBtn}</div>`;
+  }
+  if(!DATA.downloads) return;
+  ['windows','macos','android'].forEach(os=>{
+    const list = (DATA.downloads[os] || []).filter(x => x && x.url && String(x.url).trim());
     const box = document.getElementById('dl-'+os);
     if(!box || !list.length) return;
     const itemsHtml = list.map(it=>{
       const badge = it.recommended ? '<span class="tag ok">推荐安装</span>' : '';
       const ver = it.version ? `<span style="color:var(--muted);font-weight:400;font-size:12px"> (${esc(it.version)})</span>` : '';
-      const dlBtn = it.url ? `<a class="btn sm pri" href="${esc(it.url)}" target="_blank" rel="noopener">↓ 下载客户端 (Seafile)</a>` : '';
+      const dlLabel = /seafile/i.test(it.url) ? '↓ 下载安装包 (Seafile)' : '↓ 网盘下载安装包';
+      const dlBtn = `<a class="btn sm pri" href="${esc(it.url)}" target="_blank" rel="noopener">${dlLabel}</a>`;
       const codeBtn = it.code ? `<button class="btn sm" data-code="${esc(it.code)}" onclick="copyRaw(this.dataset.code,'提取码已复制: '+this.dataset.code)">复制提取码: ${esc(it.code)}</button>` : '';
       const note = it.note ? `<div style="color:var(--muted);font-size:12px;margin-top:6px">${esc(it.note)}</div>` : '';
       return `<div class="dl-item"><div class="card-hd" style="margin-bottom:6px"><span style="font-weight:700;font-size:13.5px">${esc(it.name)}${ver}</span>${badge}</div><div class="btns">${dlBtn}${codeBtn}</div>${note}</div>`;
     }).join('');
-    box.innerHTML = `<div class="card dl-card"><div class="card-hd"><span class="card-title">第一步：安装客户端软件</span><span class="tag ok">国内免翻墙直下</span></div><div class="desc">如本机尚未安装代理软件，请先从公司网盘下载安装，再点下方第二步一键导入：</div>${itemsHtml}</div>`;
+    const descTxt = os==='macos'
+      ? 'Mac 版小火箭请从 Mac App Store 获取；如需安装桌面版 Clash Verge 等客户端，可从下方网盘免翻墙直下对应芯片安装包：'
+      : '如本机尚未安装代理客户端，可先从下方网盘免翻墙下载安装，再点第二步一键导入配置：';
+    box.innerHTML = `<div class="card dl-card"><div class="card-hd"><span class="card-title">第一步：下载客户端安装包</span><span class="tag ok">网盘免翻墙直下</span></div><div class="desc">${descTxt}</div>${itemsHtml}</div>`;
+
+    // 自动在下方对应的客户端卡片按钮栏追加快捷下载按钮
+    const panel = document.getElementById('panel-'+os);
+    if(panel){
+      panel.querySelectorAll('.card:not(.dl-card)').forEach(card=>{
+        const titleEl = card.querySelector('.card-title');
+        const btnRow = card.querySelector('.btns');
+        if(!titleEl || !btnRow) return;
+        const ct = titleEl.textContent.toLowerCase();
+        if(ct.includes('shadowrocket')) return;
+        const matched = list.find(it=>{
+          const nm = (it.name||'').toLowerCase();
+          return (ct.includes('clash') && (nm.includes('clash')||nm.includes('verge')||nm.includes('mihomo')))
+              || (ct.includes('nekobox') && nm.includes('neko'))
+              || (ct.includes('v2rayn') && nm.includes('v2rayn'))
+              || (ct.includes('v2rayng') && nm.includes('v2rayng'))
+              || (ct.includes('sing-box') && (nm.includes('sing')||nm.includes('hiddify')));
+        });
+        if(matched){
+          const a = document.createElement('a');
+          a.className = 'btn'; a.href = matched.url; a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = matched.code ? `↓ 下载软件 (码:${matched.code})` : '↓ 下载安装包';
+          btnRow.appendChild(a);
+        }
+      });
+    }
   });
 }
 (function init(){

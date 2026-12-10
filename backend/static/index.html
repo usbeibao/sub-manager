@@ -1105,6 +1105,7 @@ window.addEventListener('error', function(e){
             <button v-if="activePool==='corp'" class="sm nav-btn" @click="openCorpPolicy"><span class="ico ic-emerald" v-html="icons.sliders"></span><span>企业策略</span></button>
             <button v-if="activePool==='corp'" class="sm nav-btn" @click="openCorpTraffic"><span class="ico ic-blue" v-html="icons.chart"></span><span>流量排行</span></button>
             <button class="sm nav-btn" @click="openServerModal"><span class="ico ic-cyan" v-html="icons.drive"></span><span>机房流量<template v-if="poolServers.length"> ({{poolServers.length}})</template></span></button>
+            <button class="sm nav-btn" @click="openDownloadsModal"><span class="ico ic-emerald" v-html="icons.download"></span><span>客户端下载</span></button>
             <button class="sm nav-btn" @click="openTemplates"><span class="ico ic-violet" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
             <button class="sm nav-btn" @click="openPreview"><span class="ico ic-rose" v-html="icons.eye"></span><span>订阅预览</span></button>
             <span class="nav-sep"></span>
@@ -1464,6 +1465,63 @@ window.addEventListener('error', function(e){
     </div>
   </div>
 
+  <!-- 客户端网盘下载与 iOS App Store 指引配置弹窗 (个人/企业双空间通用) -->
+  <div v-if="dlModal" class="modal-bg" @click.self="dlModal=false">
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <div class="between" style="margin-bottom:10px">
+        <h2><span class="title-ico" v-html="icons.download"></span><span>客户端安装包与下载指引 — {{activePool==='corp'?'企业办公空间':'个人自用空间'}}</span></h2>
+        <span class="badge accent">填写链接后自动在交付页生效</span>
+      </div>
+      <p class="muted" style="font-size:12.5px;margin-bottom:12px">
+        支持 Seafile、飞书云盘、阿里云盘、123云盘或自建直链。仅填写了下载 URL 的项目会在交付页向用户展示；未填 URL 的项目自动隐藏。
+      </p>
+
+      <div v-for="osItem in [{k:'windows',n:'Windows 桌面端 (.exe / .zip)'},{k:'macos',n:'macOS 桌面端 (.dmg · Mac版小火箭由 App Store 安装无需填此项)'},{k:'android',n:'安卓 Android (.apk)'}]" :key="osItem.k"
+           style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;background:var(--border2)">
+        <div class="between" style="margin-bottom:8px">
+          <b style="font-size:13.5px">{{osItem.n}}</b>
+          <button type="button" class="sm soft" @click="addDlRow(osItem.k)">+ 添加网盘下载项</button>
+        </div>
+        <div v-if="!(dlForm.downloads[osItem.k]||[]).length" class="muted" style="font-size:12px;padding:6px 0">暂无下载项，点击右上角「+ 添加网盘下载项」新增</div>
+        <div v-for="(it, idx) in dlForm.downloads[osItem.k]" :key="osItem.k+'-'+idx"
+             style="padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev);margin-bottom:8px">
+          <div class="grid3" style="margin-bottom:6px">
+            <div><label style="margin-top:0">软件名称</label><input v-model="it.name" placeholder="如：Clash Verge Rev / NekoBox"></div>
+            <div><label style="margin-top:0">版本 / 架构标注 (选填)</label><input v-model="it.version" placeholder="如：v2.2 / Apple M芯片 / APK"></div>
+            <div><label style="margin-top:0">网盘提取码 (无则留空)</label><input class="mono" v-model="it.code" placeholder="如：tff8"></div>
+          </div>
+          <div class="grid2">
+            <div><label style="margin-top:2px">网盘分享或直链 URL</label><input class="mono" v-model="it.url" placeholder="https://..."></div>
+            <div><label style="margin-top:2px">安装备注提示 (选填)</label><input v-model="it.note" placeholder="如：安装后返回本页点一键导入即可"></div>
+          </div>
+          <div class="between" style="margin-top:8px">
+            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--fg)">
+              <input type="checkbox" v-model="it.recommended"> 标记为「推荐安装」
+            </label>
+            <button type="button" class="sm danger" style="height:26px;padding:0 9px" @click="removeDlRow(osItem.k, idx)">删除此项</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--border2)">
+        <div class="between" style="margin-bottom:4px">
+          <b style="font-size:13.5px">iPhone / iPad (iOS 端仅支持苹果 App Store 下载，无网盘安装包)</b>
+          <span class="badge">App Store 说明</span>
+        </div>
+        <label>iOS 交付页顶部安装提示语</label>
+        <input v-model="dlForm.ios_appstore_note" placeholder="提示使用非国区 Apple ID 登录 App Store 下载 Shadowrocket / Loon，切勿登录 iCloud">
+        <label>外区 Apple ID 获取教程文档链接 (选填，如飞书文档/内部 Wiki 教程，非安装包)</label>
+        <input class="mono" v-model="dlForm.ios_guide_url" placeholder="https://... (留空则不显示教程按钮)">
+      </div>
+
+      <div class="row" style="justify-content:flex-end;margin-top:16px">
+        <button @click="dlModal=false">取消</button>
+        <button class="primary" @click="saveDownloadsModal">保存下载配置</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Token 编辑弹窗 -->
   <div v-if="tokenModal" class="modal-bg" @click.self="tokenModal=null">
     <div class="modal">
@@ -1709,7 +1767,7 @@ window.addEventListener('error', function(e){
           <tr><td class="muted">客户端 UA</td><td class="mono" style="font-size:11.5px;word-break:break-all">{{accessModal.last_ua||'-'}}</td></tr>
           <tr v-if="accessIps.length"><td class="muted">订阅拉取 IP</td><td>
             <div v-for="x in accessIps" :key="'s-'+x.ip" class="mono" style="font-size:11.5px;margin-bottom:3px">
-              {{x.ip}} <span v-if="x.is_office" class="badge accent" style="margin-left:4px">🏢 办公网</span>
+              {{x.ip}} <span v-if="x.is_office" class="badge accent" style="margin-left:4px">🏢 办公网</span><span v-if="x.is_node" class="badge" style="margin-left:4px">🖥 节点回源豁免</span>
               <span class="muted"> ({{x.hits}}次 · {{x.last_seen}})</span>
             </div>
           </td></tr>
@@ -2119,7 +2177,7 @@ createApp({
       collapsedRegions:{},
       tokenModal:null, tokenForm:{region_filter:[],node_filter:[]},
       copyModal:null, showPush:false, showPw:false, newPw:'',
-      qrModal:null, accessModal:null, accessIps:[], accessProxyIps:[], officeIpsText:'', showBackup:false, restoreStage:null, validateResult:null, healthChecked:false,
+      qrModal:null, accessModal:null, accessIps:[], accessProxyIps:[], officeIpsText:'', dlModal:false, dlForm:{downloads:{windows:[],macos:[],android:[]},ios_appstore_note:'',ios_guide_url:''}, showBackup:false, restoreStage:null, validateResult:null, healthChecked:false,
       showTpl:false, tplTarget:'loon', tplContent:'', tplErr:'', tplHistory:[], selectedHistId:'',
       showSyncLogs:false, syncLogs:[],
       showPreview:false, pv:{target:'clash',token:'',include:'',exclude:'',content:'',counts:{},total:0}, pvTimer:null,
@@ -2729,6 +2787,35 @@ createApp({
         this.showToast('已更新多用户模式');
       }catch(e){ this.showToast(String(e),true); }
       finally{ this.bulkBusy = false; }
+    },
+    async openDownloadsModal(){
+      try{
+        const r = await this.api('/api/admin/downloads?pool=' + this.activePool);
+        this.dlForm = {
+          downloads: Object.assign({windows:[],macos:[],android:[]}, r.downloads || {}),
+          ios_appstore_note: r.ios_appstore_note || '',
+          ios_guide_url: r.ios_guide_url || '',
+        };
+        this.dlModal = true;
+      }catch(e){ this.showToast(String(e), true); }
+    },
+    addDlRow(osKey){
+      if(!this.dlForm.downloads[osKey]) this.dlForm.downloads[osKey] = [];
+      this.dlForm.downloads[osKey].push({name:'', version:'', url:'', code:'', note:'', recommended:true});
+    },
+    removeDlRow(osKey, idx){
+      this.dlForm.downloads[osKey].splice(idx, 1);
+    },
+    async saveDownloadsModal(){
+      try{
+        await this.api('/api/admin/downloads', {
+          method:'PUT',
+          body:JSON.stringify({pool:this.activePool, ...this.dlForm}),
+        });
+        if(this.activePool === 'corp') await this.loadBootstrap();
+        this.dlModal = false;
+        this.showToast('客户端下载配置已保存');
+      }catch(e){ this.showToast(String(e), true); }
     },
     async openCorpPolicy(){
       try{

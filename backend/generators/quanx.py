@@ -3,8 +3,8 @@ Quantumult X 生成器 v3.6 — 动态裁剪空地区策略组、精确绑定节
 """
 from .common import fmt_host, node_display_name
 from rich_templates import (
-    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, ALL_NODE_GROUPS,
-    strip_mitm_sections, build_quanx_template,
+    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, PLAIN_CODE_TO_GROUP_NAME, ALL_NODE_GROUPS,
+    QUANX_REQUIRED_SECTIONS, strip_mitm_sections, build_quanx_template,
 )
 
 PLACEHOLDER = "{{NODES}}"
@@ -83,6 +83,7 @@ def _compile_quanx_sections(raw_text, all_tags, groups_by_region, xhs_default_re
     cleaned = strip_mitm_sections(raw_text)
     lines = cleaned.splitlines()
 
+    defined_reg_names = {}
     dropped_groups = set()
     sec = ""
     for ln in lines:
@@ -94,13 +95,15 @@ def _compile_quanx_sections(raw_text, all_tags, groups_by_region, xhs_default_re
             first_tok = s.split(",", 1)[0]
             if "=" in first_tok:
                 gname = first_tok.split("=", 1)[1].strip()
-                if gname in REGION_GROUP_MAP and not groups_by_region.get(REGION_GROUP_MAP[gname]):
-                    dropped_groups.add(gname)
+                if gname in REGION_GROUP_MAP:
+                    defined_reg_names[REGION_GROUP_MAP[gname]] = gname
+                    if not groups_by_region.get(REGION_GROUP_MAP[gname]):
+                        dropped_groups.add(gname)
 
     allowed_xhs = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
     if xhs_default_region in allowed_xhs:
         allowed_xhs = [xhs_default_region] + [r for r in allowed_xhs if r != xhs_default_region]
-    allowed_xhs_gnames = [CODE_TO_GROUP_NAME[r] for r in allowed_xhs if r in CODE_TO_GROUP_NAME and groups_by_region.get(r)]
+    allowed_xhs_gnames = [defined_reg_names.get(r, PLAIN_CODE_TO_GROUP_NAME.get(r, r)) for r in allowed_xhs if groups_by_region.get(r)]
 
     out = []
     sec = ""
@@ -136,7 +139,7 @@ def _compile_quanx_sections(raw_text, all_tags, groups_by_region, xhs_default_re
                 if allowed_xhs_gnames:
                     items = list(allowed_xhs_gnames)
                 else:
-                    kept = [x for x in items if x not in dropped_groups and x.lower() not in ("direct", "🇭🇰 香港", "🇹🇼 台湾")]
+                    kept = [x for x in items if x not in dropped_groups and x.lower() not in ("direct", "🇭🇰 香港", "香港", "🇹🇼 台湾", "台湾")]
                     items = kept if kept else ["reject"]
             else:
                 items = [x for x in items if x not in dropped_groups]
@@ -149,6 +152,10 @@ def _compile_quanx_sections(raw_text, all_tags, groups_by_region, xhs_default_re
             out.append(rebuilt)
             continue
         out.append(ln)
+    present_secs = {ln.strip().lower() for ln in out if ln.strip().startswith("[") and ln.strip().endswith("]")}
+    for req_sec in QUANX_REQUIRED_SECTIONS:
+        if req_sec not in present_secs:
+            out.extend(["", req_sec])
     return "\n".join(out).rstrip() + "\n"
 
 

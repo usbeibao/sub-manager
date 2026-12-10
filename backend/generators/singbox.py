@@ -148,7 +148,7 @@ def node_to_outbound(n, counter=None):
     return None
 
 
-def generate(nodes, pool="personal", xhs_default_region="", xhs_allowed_regions=None):
+def _v37_orig_sb_generate(nodes, pool="personal", xhs_default_region="", xhs_allowed_regions=None):
     counter = {}
     proxy_obs = []
     region_tags = {}
@@ -277,3 +277,20 @@ def generate(nodes, pool="personal", xhs_default_region="", xhs_allowed_regions=
         },
     }
     return json.dumps(config, ensure_ascii=False, indent=2)
+
+
+def generate(*args, **kwargs):
+    import json as _json
+    raw = _v37_orig_sb_generate(*args, **kwargs)
+    try:
+        doc = _json.loads(raw)
+        obs = doc.get("outbounds") or []
+        i_main = next((i for i, o in enumerate(obs) if o.get("tag") == "🚀 节点选择"), -1)
+        i_man = next((i for i, o in enumerate(obs) if "手动选" in str(o.get("tag") or "")), -1)
+        if i_main >= 0 and i_man > i_main + 1:
+            man_obj = obs.pop(i_man)
+            obs.insert(i_main + 1, man_obj)
+            return _json.dumps(doc, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    return raw

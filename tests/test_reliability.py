@@ -976,16 +976,16 @@ class BackendTests(unittest.TestCase):
         loon_body = self.client.get(f'/sub/{tok}/loon.lcf').data.decode()
         self.assertIn('tag=小红书运营, enabled=true', loon_body)
         self.assertIn('tag=OpenAI, enabled=true', loon_body)
-        self.assertIn('🇺🇸 美国 = url-test, 美国-Reality', loon_body)
-        self.assertNotIn('🇭🇰 香港', loon_body)
+        self.assertIn('美国 = url-test, 美国-Reality', loon_body)
+        self.assertNotIn('香港 = url-test', loon_body)
         self.assertNotIn('[Mitm]', loon_body)
         self.assertNotIn('ca-p12', loon_body)
 
         qx_body = self.client.get(f'/sub/{tok}/quanx.conf').data.decode()
-        self.assertIn('tag=OpenAI, force-policy=💬 Ai平台', qx_body)
-        self.assertIn('url-latency-benchmark=🇺🇸 美国, 美国-Reality', qx_body)
-        self.assertNotIn('🇭🇰 香港', qx_body)
-        self.assertNotIn('[mitm]', qx_body.lower())
+        self.assertIn('tag=OpenAI, force-policy=AI 平台', qx_body)
+        self.assertIn('url-latency-benchmark=美国, 美国-Reality', qx_body)
+        self.assertNotIn('url-latency-benchmark=香港', qx_body)
+        self.assertNotIn('ca-p12', qx_body.lower())
 
         sr_body = self.client.get(f'/sub/{tok}/shadowrocket.conf').data.decode()
         self.assertNotIn('[mitm]', sr_body.lower())
@@ -1019,6 +1019,67 @@ class BackendTests(unittest.TestCase):
         cand = sub_agent.transform_xray_config(doc, ag_users, {'block_bt': True})
         thr_tags = [o['tag'] for o in cand['outbounds'] if o['tag'].startswith('sm-thr-')]
         self.assertEqual(len(thr_tags), len(set(thr_tags)))
+
+
+
+    def test_p17_cf_realip_group_order_quanx_12_modules_and_appstore_downloads(self):
+        import yaml as _yaml
+        from rich_templates import QUANX_REQUIRED_SECTIONS
+
+        models.create_node(dict(
+            name='tff-sjc-1-Reality', type='reality', server='198.51.100.55', port=26513,
+            region='us', pool='corp', multi_user=True,
+            params=dict(uuid='u-1', pbk='a'*43, sni='gateway.icloud.com'),
+        ))
+        tok = models.create_token(label='孙工', pool='corp', dept='研发部')
+
+        # 1. 验证 Cloudflare 边缘 IP 穿透还原 + 节点自身回源 IP 免计入员工 24h 设备数
+        for cf_edge in ('172.70.10.21', '104.21.33.8', '162.158.90.4'):
+            self.client.get(f'/sub/{tok}/clash.yaml', headers={
+                'X-Real-IP': cf_edge,
+                'X-Forwarded-For': f'223.104.66.88, {cf_edge}',
+                'CF-Connecting-IP': '223.104.66.88',
+            })
+        # 员工连着代理节点 (198.51.100.55) 刷新订阅时，节点自身 IP 自动豁免不计入 24h 设备数
+        self.client.get(f'/sub/{tok}/clash.yaml', headers={'X-Real-IP': '198.51.100.55'})
+        tok_info = models.get_token(tok)
+        self.assertEqual(tok_info['ip_count_24h'], 1)
+
+        # 2. 验证 Clash / Loon / QuanX / Shadowrocket 策略组第 1 组为节点选择、第 2 组为手动选择，且 Loon 组名无重复 Emoji
+        cl_doc = _yaml.safe_load(self.client.get(f'/sub/{tok}/clash.yaml').data.decode())
+        self.assertEqual(cl_doc['proxy-groups'][0]['name'], '🚀 节点选择')
+        self.assertIn('手动选', cl_doc['proxy-groups'][1]['name'])
+
+        loon_body = self.client.get(f'/sub/{tok}/loon.lcf').data.decode()
+        pg_lines = [ln.split('=', 1)[0].strip() for ln in loon_body.split('[Proxy Group]', 1)[1].split('[Rule]', 1)[0].splitlines() if '=' in ln]
+        self.assertEqual(pg_lines[:2], ['节点选择', '手动选择'])
+        for gname in pg_lines:
+            self.assertNotIn('🚀', gname)
+            self.assertNotIn('🇺🇸', gname)
+
+        # 3. 验证 Quantumult X 完整包含全部 12 个强制模块段 (修复缺少 [server_remote] 报错) 且无任何 MitM 参数
+        qx_body = self.client.get(f'/sub/{tok}/quanx.conf').data.decode()
+        for req_sec in QUANX_REQUIRED_SECTIONS:
+            self.assertIn(req_sec, qx_body.lower())
+        qx_pols = [ln.split(',', 1)[0].split('=', 1)[1].strip() for ln in qx_body.split('[policy]', 1)[1].split('[server_remote]', 1)[0].splitlines() if '=' in ln]
+        self.assertEqual(qx_pols[:2], ['节点选择', '手动选择'])
+
+        # 4. 验证动态添加网盘下载地址 API 与 iOS App Store 纯净提示语
+        r_dl = self.client.put('/api/admin/downloads', json={
+            'pool': 'corp',
+            'downloads': {
+                'android': [
+                    {'name': 'FlClash', 'version': 'v0.8', 'url': 'https://pan.example.com/flclash.apk', 'code': 'ab12', 'recommended': True},
+                    {'name': 'NekoBox for Android', 'version': 'v1.3', 'url': 'https://pan.example.com/nekobox.apk', 'code': 'cd34', 'recommended': True},
+                ],
+                'windows': [], 'macos': [],
+            },
+            'ios_appstore_note': 'iPhone 仅限通过外区 App Store 安装客户端',
+        })
+        self.assertEqual(r_dl.status_code, 200)
+        guide_html = self.client.get(f'/sub/{tok}/guide').data.decode()
+        self.assertIn('https://pan.example.com/nekobox.apk', guide_html)
+        self.assertIn('iOS 仅限 App Store 安装', guide_html)
 
 
 class ScriptTests(unittest.TestCase):

@@ -4,7 +4,7 @@ Loon 生成器 v3.6 — 支持模板占位符、动态裁剪空地区策略组�
 import re
 from .common import region_label, sort_regions, node_display_name
 from rich_templates import (
-    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, ALL_NODE_GROUPS,
+    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, PLAIN_CODE_TO_GROUP_NAME, ALL_NODE_GROUPS,
     strip_mitm_sections, build_loon_template,
 )
 
@@ -90,6 +90,7 @@ def _compile_loon_sections(raw_text, all_names, groups_by_region, xhs_default_re
     lines = cleaned.splitlines()
 
     # Pass 1: 找出 [Proxy Group] 中无节点的地区组并记录
+    defined_reg_names = {}
     dropped_groups = set()
     sec = ""
     for ln in lines:
@@ -101,13 +102,14 @@ def _compile_loon_sections(raw_text, all_names, groups_by_region, xhs_default_re
             gname = s.split("=", 1)[0].strip()
             if gname in REGION_GROUP_MAP:
                 rcode = REGION_GROUP_MAP[gname]
+                defined_reg_names[rcode] = gname
                 if not groups_by_region.get(rcode):
                     dropped_groups.add(gname)
 
     allowed_xhs = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
     if xhs_default_region in allowed_xhs:
         allowed_xhs = [xhs_default_region] + [r for r in allowed_xhs if r != xhs_default_region]
-    allowed_xhs_gnames = [CODE_TO_GROUP_NAME[r] for r in allowed_xhs if r in CODE_TO_GROUP_NAME and groups_by_region.get(r)]
+    allowed_xhs_gnames = [defined_reg_names.get(r, PLAIN_CODE_TO_GROUP_NAME.get(r, r)) for r in allowed_xhs if groups_by_region.get(r)]
 
     # Pass 2: 重写 [Proxy Group] 与补齐 [Remote Rule] 的 tag/policy
     out = []
@@ -146,7 +148,7 @@ def _compile_loon_sections(raw_text, all_names, groups_by_region, xhs_default_re
                 if allowed_xhs_gnames:
                     items = list(allowed_xhs_gnames)
                 else:
-                    kept = [x for x in items if x not in dropped_groups and x not in ("DIRECT", "🇭🇰 香港", "🇹🇼 台湾")]
+                    kept = [x for x in items if x not in dropped_groups and x not in ("DIRECT", "🇭🇰 香港", "香港", "🇹🇼 台湾", "台湾")]
                     items = kept if kept else ["REJECT"]
             else:
                 items = [x for x in items if x not in dropped_groups]

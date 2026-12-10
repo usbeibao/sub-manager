@@ -1,6 +1,7 @@
+import copy
 from rich_templates import (
     CERT_SECRET_RE, strip_mitm_sections,
-    build_loon_template, build_quanx_template, build_shadowrocket_template,
+    build_loon_template, build_quanx_template, build_shadowrocket_template, reorder_clash_manual_group,
 )
 import ipaddress
 import calendar
@@ -31,6 +32,8 @@ DEFAULT_CORP_POLICY = {
     "auto_rotate_days": 7,
     "rotate_grace_hours": 48,
     "show_guide_raw_nodes": False,
+    "ios_appstore_note": "iPhone / iPad 受苹果系统限制仅支持从 App Store 下载客户端（推荐 Shadowrocket 或 Loon）。请使用非国区 Apple ID 登录 App Store 商店搜索下载，切勿在系统「设置 → iCloud」中登录共享账号。",
+    "ios_guide_url": "",
     "office_ips": [],  # "warn" | "pause"
     "xhs_allowed_regions": ["us", "uk", "nz", "it"],
     "block_bt": True,
@@ -1492,3 +1495,242 @@ def maybe_auto_rotate_corp_uuids():
             )
             rotated += 1
     return rotated
+
+
+# === v3.7 Cloudflare IP 识别、节点回源豁免、IPv6 /64 聚合与双空间客户端下载管理 ===
+CF_EDGE_NETS = [
+    ipaddress.ip_network(c) for c in (
+        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+        "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+        "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+        "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+    )
+]
+
+DEFAULT_NETDISK_SLOTS = {
+    "windows": [
+        {"name": "Clash Verge Rev (Windows 64位)", "version": "桌面推荐", "url": "", "code": "", "note": "安装后直接点下方「一键导入」即可自动配好全套分流规则", "recommended": True},
+        {"name": "v2rayN (Windows)", "version": "纯节点版", "url": "", "code": "", "note": "纯节点客户端，运营小红书请优先使用 Clash Verge", "recommended": False},
+    ],
+    "macos": [
+        {"name": "Clash Verge Rev (Mac Apple M芯片)", "version": "arm64 .dmg", "url": "", "code": "", "note": "适用于 M1/M2/M3/M4 芯片 Mac 桌面端", "recommended": True},
+        {"name": "Clash Verge Rev (Mac Intel 芯片)", "version": "x64 .dmg", "url": "", "code": "", "note": "适用于旧款 Intel 芯片 Mac 桌面端", "recommended": False},
+    ],
+    "android": [
+        {"name": "FlClash (安卓推荐)", "version": "APK", "url": "", "code": "", "note": "安装后一键导入即带完整分流与小红书锁区", "recommended": True},
+        {"name": "NekoBox for Android", "version": "APK", "url": "", "code": "", "note": "全协议支持，安装后可点一键导入或扫码", "recommended": True},
+        {"name": "v2rayNG (安卓)", "version": "APK", "url": "", "code": "", "note": "轻量纯节点客户端", "recommended": False},
+    ],
+    "ios": [],
+}
+
+
+def is_cloudflare_ip(ip_str: str) -> bool:
+    if not ip_str:
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(str(ip_str).strip().split("%")[0])
+    except ValueError:
+        return False
+    return any(ip_obj.version == net.version and ip_obj in net for net in CF_EDGE_NETS)
+
+
+def ip_device_key(ip_str: str) -> str:
+    """将临时隐私 IPv6 归并到 /64 子网计数，防止同一台手机/电脑双栈轮换后缀虚增设备数。"""
+    try:
+        ip_obj = ipaddress.ip_address(str(ip_str).strip().split("%")[0])
+        if ip_obj.version == 6:
+            return str(ipaddress.ip_network(f"{ip_obj}/64", strict=False))
+        return str(ip_obj)
+    except ValueError:
+        return str(ip_str or "").strip()
+
+
+def _known_node_ips(conn) -> set[str]:
+    out = set()
+    for r in conn.execute("SELECT server, real_ip FROM nodes").fetchall():
+        for raw in (r["server"], r["real_ip"]):
+            s = str(raw or "").strip().strip("[]")
+            if not s:
+                continue
+            try:
+                out.add(str(ipaddress.ip_address(s)))
+            except ValueError:
+                continue
+    return out
+
+
+def sanitize_downloads_dict(raw_dl: dict) -> dict:
+    res = {"windows": [], "macos": [], "android": [], "ios": []}
+    if not isinstance(raw_dl, dict):
+        return copy.deepcopy(DEFAULT_NETDISK_SLOTS)
+    for os_k in ("windows", "macos", "android"):
+        items = raw_dl.get(os_k)
+        if not isinstance(items, list):
+            continue
+        for it in items[:15]:
+            if not isinstance(it, dict):
+                continue
+            name = str(it.get("name") or "").strip()[:80]
+            ver = str(it.get("version") or "").strip()[:40]
+            url = str(it.get("url") or "").strip()[:500]
+            # 自动过滤历史遗留在 macos 里的无链接 App Store 项
+            if not url and ("app store" in ver.lower() or "shadowrocket" in name.lower()):
+                continue
+            if not name and not url:
+                continue
+            res[os_k].append({
+                "name": name or "客户端安装包",
+                "version": ver,
+                "url": url,
+                "code": str(it.get("code") or "").strip()[:40],
+                "note": str(it.get("note") or "").strip()[:200],
+                "recommended": bool(it.get("recommended", False)),
+            })
+    return res
+
+
+_v37_prev_enrich = _enrich_tokens
+def _enrich_tokens(toks, conn, policy):
+    toks = _v37_prev_enrich(toks, conn, policy)
+    office_nets = parse_office_networks(policy.get("office_ips"))
+    node_ips = _known_node_ips(conn)
+
+    ips_24h_map = {}
+    for tbl in ("token_ips", "token_proxy_ips"):
+        for r in conn.execute(f"SELECT token_id, ip FROM {tbl} WHERE last_seen >= datetime('now', '-24 hours')").fetchall():
+            ip_s = r["ip"]
+            if is_cloudflare_ip(ip_s):
+                continue
+            ips_24h_map.setdefault(r["token_id"], set()).add(ip_s)
+
+    for t in toks:
+        if t.get("pool") != "corp":
+            continue
+        raw_set = ips_24h_map.get(t["id"], set())
+        all_keys = {ip_device_key(ip) for ip in raw_set if ip not in node_ips}
+        ext_keys = {
+            ip_device_key(ip) for ip in raw_set
+            if ip not in node_ips and not is_office_ip(ip, office_nets)
+        }
+        t["ip_count_24h"] = len(all_keys)
+        t["ext_ip_count_24h"] = len(ext_keys)
+        limit_ips = t.get("effective_ip_limit") or 0
+        t["ip_over"] = bool(limit_ips and len(ext_keys) > limit_ips)
+    return toks
+
+
+_v37_prev_token_ips = token_ips
+def token_ips(token_id):
+    rows = _v37_prev_token_ips(token_id)
+    with get_db() as conn:
+        node_ips = _known_node_ips(conn)
+    for r in rows:
+        r["is_node"] = (r.get("ip") in node_ips)
+    return rows
+
+
+_v37_prev_set_corp_policy = set_corp_policy
+def set_corp_policy(patch_data):
+    res = _v37_prev_set_corp_policy(patch_data or {})
+    changed = False
+    if isinstance(patch_data, dict):
+        if "downloads" in patch_data:
+            res["downloads"] = sanitize_downloads_dict(patch_data["downloads"])
+            changed = True
+        if "ios_appstore_note" in patch_data:
+            res["ios_appstore_note"] = str(patch_data.get("ios_appstore_note") or "").strip()[:300]
+            changed = True
+        if "ios_guide_url" in patch_data:
+            res["ios_guide_url"] = str(patch_data.get("ios_guide_url") or "").strip()[:500]
+            changed = True
+    if changed:
+        with get_db() as conn:
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('corp_policy', ?)",
+                         (json.dumps(res, ensure_ascii=False),))
+    return res
+
+
+def get_client_downloads_config(pool="corp") -> dict:
+    if normalize_pool(pool) == "corp":
+        pol = get_corp_policy()
+        dl = sanitize_downloads_dict(pol.get("downloads"))
+        if not any(dl[k] for k in ("windows", "macos", "android")):
+            dl = copy.deepcopy(DEFAULT_NETDISK_SLOTS)
+        return {
+            "pool": "corp",
+            "downloads": dl,
+            "ios_appstore_note": pol.get("ios_appstore_note") or DEFAULT_CORP_POLICY["ios_appstore_note"],
+            "ios_guide_url": pol.get("ios_guide_url") or "",
+        }
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key='personal_downloads'").fetchone()
+    saved = {}
+    if row and row["value"]:
+        try:
+            saved = json.loads(row["value"])
+        except Exception:
+            saved = {}
+    dl = sanitize_downloads_dict(saved.get("downloads")) if "downloads" in saved else copy.deepcopy(DEFAULT_NETDISK_SLOTS)
+    return {
+        "pool": "personal",
+        "downloads": dl,
+        "ios_appstore_note": saved.get("ios_appstore_note") or DEFAULT_CORP_POLICY["ios_appstore_note"],
+        "ios_guide_url": saved.get("ios_guide_url") or "",
+    }
+
+
+def set_client_downloads_config(pool, data: dict) -> dict:
+    pool_c = normalize_pool(pool)
+    dl = sanitize_downloads_dict((data or {}).get("downloads"))
+    note = str((data or {}).get("ios_appstore_note") or "").strip()[:300]
+    gurl = str((data or {}).get("ios_guide_url") or "").strip()[:500]
+    if pool_c == "corp":
+        set_corp_policy({"downloads": dl, "ios_appstore_note": note, "ios_guide_url": gurl})
+        return get_client_downloads_config("corp")
+    payload = {"downloads": dl, "ios_appstore_note": note, "ios_guide_url": gurl}
+    with get_db() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('personal_downloads', ?)",
+                     (json.dumps(payload, ensure_ascii=False),))
+    return get_client_downloads_config("personal")
+
+
+_v37_prev_init_templates = init_templates
+def init_templates(defaults, pool="personal", *args, **kwargs):
+    if isinstance(defaults, dict):
+        for k, v in list(defaults.items()):
+            if k.split(":")[-1] == "clash" and isinstance(v, str):
+                defaults[k] = reorder_clash_manual_group(v)
+    res = _v37_prev_init_templates(defaults, pool=pool, *args, **kwargs)
+
+    # 一次性 v3.7 升级：清理历史误记的 Cloudflare CDN 边缘 IP、升级 Loon/QuanX/SR/Clash 顺序与网盘默认槽位
+    flag_key = f"v37_migrated_{normalize_pool(pool)}"
+    with get_db() as conn:
+        done = conn.execute("SELECT value FROM settings WHERE key=?", (flag_key,)).fetchone()
+        if not done:
+            bad_cf_ips = [r["ip"] for r in conn.execute("SELECT DISTINCT ip FROM token_ips").fetchall() if is_cloudflare_ip(r["ip"])]
+            for cip in bad_cf_ips:
+                conn.execute("DELETE FROM token_ips WHERE ip=?", (cip,))
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (flag_key,))
+
+    if not done:
+        p_clean = normalize_pool(pool)
+        is_c = (p_clean == "corp")
+        set_template("loon", build_loon_template(is_c), pool=p_clean)
+        set_template("quanx", build_quanx_template(is_c), pool=p_clean)
+        set_template("shadowrocket", build_shadowrocket_template(is_c), pool=p_clean)
+        cur_clash = get_template("clash", pool=p_clean) or ""
+        reordered_clash = reorder_clash_manual_group(cur_clash)
+        if reordered_clash != cur_clash:
+            set_template("clash", reordered_clash, pool=p_clean)
+        if is_c:
+            pol = get_corp_policy()
+            clean_dl = sanitize_downloads_dict(pol.get("downloads"))
+            if not any(x.get("name") == "NekoBox for Android" for x in clean_dl["android"]):
+                clean_dl["android"].insert(1, dict(DEFAULT_NETDISK_SLOTS["android"][1]))
+            if not clean_dl["macos"]:
+                clean_dl["macos"] = copy.deepcopy(DEFAULT_NETDISK_SLOTS["macos"])
+            set_corp_policy({"downloads": clean_dl})
+    return res
