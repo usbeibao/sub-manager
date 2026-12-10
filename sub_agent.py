@@ -33,7 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "3.5"
+VERSION = "3.6"
 DEFAULT_ENV_FILE = Path("/etc/sub-agent/agent.env")
 DEFAULT_STATE_DIR = Path("/var/lib/sub-agent")
 SERVICE_NAME = "sub-agent.service"
@@ -332,9 +332,11 @@ def transform_xray_config(
         bh_tag = "sm-blackhole"
         outbounds.append({"tag": bh_tag, "protocol": "blackhole", "settings": {}})
 
-    throttled_users = [u for u in users if u.get("throttled")]
-    for u in throttled_users:
-        tid = u["token_id"]
+    throttled_by_tid = {}
+    for u in users:
+        if u.get("throttled"):
+            throttled_by_tid.setdefault(u["token_id"], []).append(u["email"])
+    for tid in throttled_by_tid:
         outbounds.append({
             "tag": f"sm-thr-{tid}", "protocol": "socks",
             "settings": {"servers": [{"address": "127.0.0.1", "port": int(shaper_port), "users": [{"user": f"u{tid}", "pass": shaper_secret}]}]},
@@ -373,12 +375,13 @@ def transform_xray_config(
     if hard_block_ips:
         injected.append(_mk_rule("sm-rule-block-ip", ip=hard_block_ips, outboundTag=bh_tag))
 
-    if throttled_users:
-        injected.append(_mk_rule("sm-rule-thr-quic", user=[u["email"] for u in throttled_users], network="udp", port="443", outboundTag=bh_tag))
+    all_thr_emails = [em for ems in throttled_by_tid.values() for em in ems]
+    if all_thr_emails:
+        injected.append(_mk_rule("sm-rule-thr-quic", user=all_thr_emails, network="udp", port="443", outboundTag=bh_tag))
 
     if allow_domains:
-        for u in throttled_users:
-            injected.append(_mk_rule(f"sm-rule-allow-thr-{u['token_id']}", user=[u["email"]], domain=allow_domains, outboundTag=f"sm-thr-{u['token_id']}"))
+        for tid, ems in throttled_by_tid.items():
+            injected.append(_mk_rule(f"sm-rule-allow-thr-{tid}", user=ems, domain=allow_domains, outboundTag=f"sm-thr-{tid}"))
         injected.append(_mk_rule("sm-rule-allow-direct", domain=allow_domains, outboundTag=default_direct_tag))
 
     if block_domains:
@@ -386,8 +389,8 @@ def transform_xray_config(
     if cn_return_ips:
         injected.append(_mk_rule("sm-rule-block-cnip", ip=cn_return_ips, outboundTag=bh_tag))
 
-    for u in throttled_users:
-        injected.append(_mk_rule(f"sm-rule-thr-{u['token_id']}", user=[u["email"]], outboundTag=f"sm-thr-{u['token_id']}"))
+    for tid, ems in throttled_by_tid.items():
+        injected.append(_mk_rule(f"sm-rule-thr-{tid}", user=ems, outboundTag=f"sm-thr-{tid}"))
 
     routing["rules"] = [api_rule] + orig_rules[:insert_pos] + injected + orig_rules[insert_pos:]
     return doc
@@ -848,7 +851,7 @@ def query_xray_user_stats(xray_bin: str, api_port: int, reset: bool = True) -> d
             continue
         name = str(row.get("name") or "")
         # 格式: user>>>u12@corp.sub>>>traffic>>>uplink
-        m = re.fullmatch(r"user>>>u(\d+)@corp\.sub>>>traffic>>>(uplink|downlink)", name)
+        m = re.fullmatch(r"user>>>u(\d+)(?:\.prev)?@corp\.sub>>>traffic>>>(uplink|downlink)", name)
         if not m:
             continue
         tid = int(m.group(1))

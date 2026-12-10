@@ -109,7 +109,11 @@ def build_nodes(nodes):
     return "\n".join(lines), names
 
 
-def generate_conf(nodes, template=None):
+def generate_conf(nodes, template=None, pool='personal', xhs_default_region='', xhs_allowed_regions=None):
+    raw = _orig_generate_conf(nodes, template)
+    return _prune_sr_conf(raw, nodes, xhs_default_region=xhs_default_region, xhs_allowed_regions=xhs_allowed_regions)
+
+def _orig_generate_conf(nodes, template=None):
     """配置版 .conf: 纯规则模式
     小火箭 .conf 的 reality 节点字段不被识别, 所以拆分:
       - 节点走 shadowrocket 节点订阅 (target=shadowrocket, 小火箭自动解析 URI)
@@ -132,3 +136,53 @@ dns-server = system
 GEOIP,CN,DIRECT
 FINAL,节点选择
 """
+
+
+def _prune_sr_conf(conf_text, nodes, xhs_default_region="", xhs_allowed_regions=None):
+    from rich_templates import REGION_GROUP_MAP, CODE_TO_GROUP_NAME, strip_mitm_sections
+    from .common import is_placeholder
+    cleaned = strip_mitm_sections(conf_text)
+    present_regions = {n.get("region", "other") for n in (nodes or []) if not is_placeholder(n)}
+    if not present_regions:
+        return cleaned
+
+    lines = cleaned.splitlines()
+    dropped = set()
+    sec = ""
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith("[") and s.endswith("]"):
+            sec = s.lower(); continue
+        if sec == "[proxy group]" and "=" in s and not s.startswith("#"):
+            gname = s.split("=", 1)[0].strip()
+            if gname in REGION_GROUP_MAP and REGION_GROUP_MAP[gname] not in present_regions:
+                dropped.add(gname)
+
+    allowed_xhs = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
+    if xhs_default_region in allowed_xhs:
+        allowed_xhs = [xhs_default_region] + [r for r in allowed_xhs if r != xhs_default_region]
+    allowed_xhs_gnames = [CODE_TO_GROUP_NAME[r] for r in allowed_xhs if r in present_regions and r in CODE_TO_GROUP_NAME]
+
+    out, sec = [], ""
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith("[") and s.endswith("]"):
+            sec = s.lower(); out.append(ln); continue
+        if sec == "[proxy group]" and "=" in s and not s.startswith("#"):
+            gname, rhs = [x.strip() for x in ln.split("=", 1)]
+            if gname in dropped:
+                continue
+            tokens = [t.strip() for t in rhs.split(",") if t.strip()]
+            if tokens:
+                gtype = tokens[0]
+                items = [t for t in tokens[1:] if "=" not in t and t not in dropped]
+                opts = [t for t in tokens[1:] if "=" in t]
+                if "小红书" in gname:
+                    items = list(allowed_xhs_gnames) if allowed_xhs_gnames else ["REJECT"]
+                elif not items and not any(o.lower().startswith("policy-regex-filter") for o in opts):
+                    items = ["DIRECT"]
+                rebuilt = f"{gname} = {gtype}" + (f", {', '.join(items)}" if items else "") + (f", {', '.join(opts)}" if opts else "")
+                out.append(rebuilt)
+                continue
+        out.append(ln)
+    return "\n".join(out).rstrip() + "\n"

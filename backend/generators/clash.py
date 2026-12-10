@@ -1,3 +1,4 @@
+from rich_templates import strip_mitm_sections
 """
 Clash / Mihomo YAML 生成器 (Clash Verge)
 支持 Mihomo 动态分组与 Classic 展开双模式；自动裁剪当前无匹配节点的空地区组；

@@ -101,13 +101,13 @@ def _render(nodes, target, pool="personal", tok=None, corp_policy=None):
     if target == "loon-nodes":
         return loon.build_nodes(nodes)
     if target == "loon":
-        return loon.generate(nodes, models.get_template("loon", pool=pool))
+        return loon.generate(nodes, models.get_template("loon", pool=pool), pool=pool, xhs_default_region=xhs_def, xhs_allowed_regions=xhs_allowed)
     if target == "quanx-nodes":
         return quanx.build_nodes(nodes)
     if target == "quanx":
-        return quanx.generate(nodes, models.get_template("quanx", pool=pool))
+        return quanx.generate(nodes, models.get_template("quanx", pool=pool), pool=pool, xhs_default_region=xhs_def, xhs_allowed_regions=xhs_allowed)
     if target == "shadowrocket-conf":
-        return shadowrocket.generate_conf(nodes, models.get_template("shadowrocket", pool=pool))
+        return shadowrocket.generate_conf(nodes, models.get_template("shadowrocket", pool=pool), pool=pool, xhs_default_region=xhs_def, xhs_allowed_regions=xhs_allowed)
     if target == "shadowrocket":
         return shadowrocket.generate_nodes(nodes)
     return base64_uri.generate(nodes)
@@ -162,10 +162,8 @@ def _serve_guide(tok, status):
     base_url = (policy.get("corp_sub_base_url") if policy else "") or request.url_root
     nodes = resolve_nodes(tok) if status == "ok" else []
     counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "loon", "quanx", "shadowrocket", "v2ray", "nekobox")}
-    direct_nodes = {
-        "general": _build_direct_uri_items(nodes, "nekobox"),
-        "sr": _build_direct_uri_items(nodes, "shadowrocket"),
-    }
+    show_raw = True if (tok or {}).get("pool") != "corp" else bool((policy or {}).get("show_guide_raw_nodes", False))
+    direct_nodes = {"general": _build_direct_uri_items(nodes, "nekobox"), "sr": _build_direct_uri_items(nodes, "shadowrocket")} if show_raw else {"general": [], "sr": []}
     html_body = render_guide_html(base_url, tok, status, counts, corp_policy=policy, direct_nodes=direct_nodes)
     return Response(html_body, content_type="text/html; charset=utf-8")
 
@@ -190,6 +188,7 @@ def subscribe_with_ext(token, ext_name):
 
 @bp.get("/sub/<token>")
 def subscribe(token, forced_target=None):
+    models.maybe_auto_rotate_corp_uuids()
     tok = models.get_token(token)
     status = models.token_status(tok)
     if forced_target is None and is_browser_guide_request(request):
@@ -249,12 +248,14 @@ def subscribe(token, forced_target=None):
     resp.headers["Subscription-Userinfo"] = (
         f"upload={up_bytes}; download={down_bytes}; total={total_bytes}; expire={expire_ts}"
     )
-    resp.headers["Profile-Update-Interval"] = "12"
-    label = tok.get("label") or "sub"
-    fext = TARGET_FILE_EXT.get(target, "txt")
-    resp.headers["Content-Disposition"] = (
-        'attachment; filename="sub.' + fext + '"; filename*=UTF-8\'\'' + url_quote(label) + '.' + fext
-    )
+    resp.headers["Profile-Update-Interval"] = "6" if pool == "corp" else "12"
+    label = (tok.get("label") or "sub").strip()
+    resp.headers["Profile-Title"] = "base64:" + base64.b64encode(label.encode("utf-8")).decode("ascii")
+    if target in TARGET_FILE_EXT:
+        fext = TARGET_FILE_EXT[target]
+        resp.headers["Content-Disposition"] = 'attachment; filename="sub.' + fext + '"; filename*=UTF-8\'\'' + url_quote(label) + '.' + fext
+    else:
+        resp.headers["Content-Disposition"] = 'attachment; filename="sub"; filename*=UTF-8\'\'' + url_quote(label)
     return resp
 
 

@@ -173,9 +173,7 @@ def _build_agent_user_roster():
     return policy, users
 
 
-@bp.get("/api/agent/config")
-@push_token_required
-def agent_get_config():
+def _v36_inner_agent_config():
     policy, users = _build_agent_user_roster()
     return jsonify({
         "ok": True,
@@ -217,3 +215,49 @@ def agent_report_traffic():
         "accepted": res["accepted"],
         "throttled": throttled_map,
     })
+
+@bp.post("/api/admin/corp/rotate-uuids")
+@admin_required
+def admin_rotate_corp_uuids():
+    data = request.get_json(force=True, silent=True) or {}
+    res = models.rotate_corp_uuids(grace_hours=data.get("grace_hours"), token_id=data.get("token_id"))
+    return jsonify({"ok": True, **res})
+
+
+@bp.get("/api/agent/config")
+@push_token_required
+def agent_get_config():
+    from datetime import datetime, timezone
+    from generators.common import derive_user_password
+    models.maybe_auto_rotate_corp_uuids()
+    raw_ret = _v36_inner_agent_config()
+    if isinstance(raw_ret, tuple):
+        resp_obj, code = raw_ret[0], raw_ret[1]
+        if code != 200:
+            return raw_ret
+    else:
+        resp_obj = raw_ret
+    data = resp_obj.get_json()
+    policy = models.get_corp_policy()
+    pause_ip = (policy.get("ip_over_action") == "pause")
+    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    tok_map = {t["id"]: t for t in models.list_tokens(pool="corp")}
+
+    final_users = []
+    for u in (data.get("users") or []):
+        tid = u.get("token_id")
+        t = tok_map.get(tid)
+        if pause_ip and t and t.get("ip_over"):
+            continue
+        final_users.append(u)
+        if t:
+            prev_u = (t.get("prev_client_uuid") or "").strip()
+            prev_exp = (t.get("prev_uuid_invalid_after") or "").strip()
+            if prev_u and prev_u != t.get("client_uuid") and prev_exp > now_utc:
+                u_prev = dict(u)
+                u_prev["email"] = f"u{tid}.prev@corp.sub"
+                u_prev["uuid"] = prev_u
+                u_prev["password"] = derive_user_password(prev_u)
+                final_users.append(u_prev)
+    data["users"] = final_users
+    return jsonify(data)

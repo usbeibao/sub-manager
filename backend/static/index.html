@@ -1818,6 +1818,23 @@ window.addEventListener('error', function(e){
           </div>
         </div>
 
+                <div class="grid3">
+          <div><label>节点密钥自动轮换 (天, 0=关闭)</label><input type="number" min="0" max="365" step="1" v-model.number="policyForm.auto_rotate_days" placeholder="推荐 7"></div>
+          <div><label>换码不断网宽限期 (小时)</label><input type="number" min="0" max="168" step="6" v-model.number="policyForm.rotate_grace_hours" placeholder="推荐 48"></div>
+          <div><label>手动触发全员换码</label>
+            <div class="row" style="gap:6px">
+              <button type="button" class="sm soft" style="flex:1;height:37px" @click="rotateCorpUuids(policyForm.rotate_grace_hours||48)">无感换码</button>
+              <button type="button" class="sm danger" style="height:37px" @click="rotateCorpUuids(0)" title="0宽限期，旧节点立即断流">秒废旧码</button>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--fg);cursor:pointer">
+            <input type="checkbox" :checked="!policyForm.show_guide_raw_nodes" @change="policyForm.show_guide_raw_nodes = !$event.target.checked">
+            防盗用保护：在企业员工交付页隐藏底部「单节点明文二维码与直连链接」
+          </label>
+        </div>
+
         <label>🏢 公司办公室公网 IP / 网段白名单 (逗号分隔；免计入员工多设备外泄超限告警)</label>
         <input class="mono" v-model="officeIpsText" placeholder="如：111.9.33.25/32, 183.220.89.162/32">
 
@@ -2733,6 +2750,17 @@ createApp({
     addDownloadItem(os){
       if(!this.policyForm.downloads[os]) this.policyForm.downloads[os] = [];
       this.policyForm.downloads[os].push({name:'',version:'',url:'',code:'',note:'',recommended:true});
+    },
+    async rotateCorpUuids(graceHours){
+      const msg = graceHours > 0
+        ? `确认立即轮换全员节点密钥？\n订阅将立即下发新 UUID，旧 UUID 仍保留 ${graceHours} 小时宽限期供客户端后台无感切换。`
+        : '⚠️ 紧急换码确认：宽限期为 0 小时，未刷新订阅的客户端将立即断网！是否继续？';
+      if(!confirm(msg)) return;
+      try{
+        const r = await this.api('/api/admin/corp/rotate-uuids', {method:'POST', body:JSON.stringify({grace_hours:graceHours})});
+        await this.loadTokens();
+        this.showToast(`已轮换 ${r.rotated_count} 名员工密钥 (宽限 ${r.grace_hours}h)`);
+      }catch(e){ this.showToast(String(e), true); }
     },
     async saveCorpPolicy(){
       try{

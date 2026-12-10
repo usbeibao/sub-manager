@@ -71,8 +71,8 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
             "quanxNodes": f"{sub_root}/quanx-nodes.txt",
             "srNodes": f"{sub_root}/nodes.txt",
             "srConf": f"{sub_root}/shadowrocket.conf",
-            "nekobox": f"{sub_root}/nekobox.txt",
-            "v2ray": f"{sub_root}/v2ray.txt",
+            "nekobox": f"{sub_root}?target=nekobox",
+            "v2ray": f"{sub_root}?target=v2ray",
         },
     }
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
@@ -318,8 +318,9 @@ body{{background-color:var(--bg);background-image:var(--aurora);background-repea
       <div class="card-hd"><span class="card-title">NekoBox for Android</span><span class="tag ok">全协议节点订阅 / 单节点直扫</span></div>
       <div class="desc"><b>订阅导入</b>：复制下方链接 → NekoBox 左上角菜单 → <b>「分组 → 右上角新建分组 → 类型选订阅」</b>粘贴保存。<br><b>扫码秒连</b>：打开 NekoBox 右上角「+ → 扫描二维码」，直接扫页面最下方<b>「单节点直连二维码」</b>即可 100% 识别！</div>
       <div class="btns">
-        <button class="btn pri" onclick="copyUrl('nekobox')">复制 NekoBox 订阅链接</button>
-        <a class="btn" id="nekoClashBtn" href="#">尝试一键唤起</a>
+        <a class="btn pri" id="nekoClashBtn" href="#">一键导入 NekoBox</a>
+        <button class="btn" onclick="openSchemeQr('nekobox','NekoBox 订阅导入','请用 NekoBox 右上角 + 号扫描二维码')">NekoBox 扫码</button>
+        <button class="btn" onclick="copyUrl('nekobox')">复制订阅链接</button>
       </div>
     </div>
 
@@ -352,7 +353,7 @@ body{{background-color:var(--bg);background-image:var(--aurora);background-repea
       <span class="card-title">单节点直连二维码（全客户端「扫一扫」通用）</span>
       <button class="btn sm" onclick="copyAllDirectUris()">一键复制全部节点链接</button>
     </div>
-    <div class="desc" id="directNodesDesc">直接将标准 <code>vless://</code> 协议编入二维码——使用 <b>NekoBox、小火箭、Loon、圈X、v2rayNG</b> 内置「扫一扫」均可 100% 原生识别单节点：</div>
+    <div class="desc" id="directNodesDesc">直接将标准单节点协议链接编入二维码——使用 <b>NekoBox、小火箭、Loon、圈X、v2rayNG</b> 内置「扫一扫」均可 100% 原生识别单节点：</div>
     <div id="directNodesList"></div>
   </div>
 
@@ -535,7 +536,8 @@ function renderDownloads(){
   const qxPayload = JSON.stringify({server_remote: [DATA.urls.quanxNodes + ', tag=' + DATA.label]});
   SCHEMES.quanx = 'quantumult-x:///add-resource?remote-resource=' + encodeURIComponent(qxPayload);
   SCHEMES.v2rayng = 'v2rayng://install-sub?url=' + encodeURIComponent(DATA.urls.v2ray) + '&name=' + encName;
-  SCHEMES.nekoClash = 'clash://install-config?url=' + encodeURIComponent(DATA.urls.clash) + '&name=' + encName;
+  SCHEMES.nekoClash = 'clash://install-config?url=' + encodeURIComponent(DATA.urls.nekobox) + '&name=' + encName;
+  SCHEMES.nekobox = SCHEMES.nekoClash;
 
   ['clashAndBtn','clashWinBtn','clashMacBtn'].forEach(id=>{ const el=document.getElementById(id); if(el) el.href=SCHEMES.clash; });
   ['stashBtn','stashMacBtn'].forEach(id=>{ const el=document.getElementById(id); if(el) el.href=SCHEMES.stash; });

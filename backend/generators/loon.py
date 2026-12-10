@@ -1,14 +1,12 @@
 """
-Loon 生成器 (模板占位符模式)
-只生成 [Proxy] 段的节点行, 注入用户模板的 {{NODES}} 占位符。
-节点行字段严格对齐用户真实配置:
-  reality: 名称 = VLESS,server,port,"uuid",transport=tcp,flow=xtls-rprx-vision,
-           public-key="pbk",udp=true,block-quic=true,over-tls=true,sni=<伪装域名>
-  vmess:   名称 = vmess,server,port,auto,"uuid",transport=ws,path=/xxx,host=xxx,
-           over-tls=true,sni=xxx,udp=true
-命名: 纯中文地区名+序号 (配合用户的 server-tag-regex 正则分组)
+Loon 生成器 v3.6 — 支持模板占位符、动态裁剪空地区策略组、修复远程规则 tag 命名并强制剥离 MitM。
 """
-from .common import region_label, sort_regions
+import re
+from .common import region_label, sort_regions, node_display_name
+from rich_templates import (
+    REGION_GROUP_MAP, CODE_TO_GROUP_NAME, ALL_NODE_GROUPS,
+    strip_mitm_sections, build_loon_template,
+)
 
 PLACEHOLDER = "{{NODES}}"
 
@@ -19,8 +17,6 @@ def _node_line(name, n):
     s, port = n["server"], n["port"]
 
     if t == "reality":
-        # Reality: VLESS + public-key + block-quic + over-tls + sni(伪装域名)
-        # sni 是伪装域名(如 gateway.icloud.com), 不是自己的服务器域名
         parts = [f'{name} = VLESS', s, str(port), f'"{p["uuid"]}"',
                  "transport=" + p.get("network", "tcp")]
         if p.get("flow"):
@@ -30,28 +26,24 @@ def _node_line(name, n):
             parts.append(f'short-id={p["sid"]}')
         if p.get("network") == "grpc":
             parts.append(f'grpc-service-name={p.get("serviceName", "grpc")}')
-        parts += ["udp=true", "block-quic=true", "over-tls=true",
-                  f'sni={p.get("sni", "")}']
+        parts += ["udp=true", "block-quic=true", "over-tls=true", f'sni={p.get("sni", "")}']
         return ",".join(parts)
 
     if t == "vless":
         parts = [f'{name} = VLESS', s, str(port), f'"{p["uuid"]}"',
                  "transport=" + p.get("network", "tcp")]
         if p.get("network") == "ws":
-            parts.append(f'path={p.get("path", "/")}')
-            parts.append(f'host={p.get("host", "")}')
+            parts += [f'path={p.get("path", "/")}', f'host={p.get("host", "")}']
         if p.get("tls"):
             parts += ["over-tls=true", f'sni={p.get("sni", "")}']
         parts.append("udp=true")
         return ",".join(parts)
 
     if t == "vmess":
-        # vmess: 无 block-quic (那是 reality 专属)
         parts = [f'{name} = vmess', s, str(port), "auto", f'"{p["uuid"]}"',
                  "transport=" + p.get("network", "tcp")]
         if p.get("network") == "ws":
-            parts.append(f'path={p.get("path", "/")}')
-            parts.append(f'host={p.get("host", "")}')
+            parts += [f'path={p.get("path", "/")}', f'host={p.get("host", "")}']
         if p.get("tls"):
             parts += ["over-tls=true", f'sni={p.get("sni", "")}']
         parts.append("udp=true")
@@ -61,117 +53,139 @@ def _node_line(name, n):
         return f'{name} = shadowsocks,{s},{port},{p["method"]},"{p["password"]}",udp=true'
 
     if t == "trojan":
-        parts = [f'{name} = trojan', s, str(port), f'"{p["password"]}"',
-                 f'sni={p.get("sni", "")}']
+        parts = [f'{name} = trojan', s, str(port), f'"{p["password"]}"', f'sni={p.get("sni", "")}']
         if p.get("network") == "ws":
-            parts += ["transport=ws", f'path={p.get("path", "/")}',
-                      f'host={p.get("host", "")}']
+            parts += ["transport=ws", f'path={p.get("path", "/")}', f'host={p.get("host", "")}']
         parts.append("udp=true")
         return ",".join(parts)
 
     if t in ("hysteria2", "hy2"):
-        parts = [f'{name} = Hysteria2', s, str(port), f'"{p.get("password", "")}"',
-                 f'sni={p.get("sni", "")}']
+        parts = [f'{name} = Hysteria2', s, str(port), f'"{p.get("password", "")}"', f'sni={p.get("sni", "")}']
         if p.get("insecure"):
             parts.append("skip-cert-verify=true")
         parts.append("udp=true")
         return ",".join(parts)
-
     return None
 
 
 def _build_nodes_with_names(nodes):
-    """生成节点行，同时保留 name->region，方便配置按地区分组。"""
-    from .common import node_display_name
     counter = {}
-    lines = []
-    groups = {}
+    lines, all_names, groups = [], [], {}
     for n in nodes:
         name = node_display_name(n, counter)
         line = _node_line(name, n)
         if line:
             lines.append(line)
+            all_names.append(name)
             groups.setdefault(n.get("region", "other"), []).append(name)
-    return "\n".join(lines), groups
+    return "\n".join(lines), all_names, groups
 
 
 def build_nodes(nodes):
-    """生成节点行文本 (统一命名 地区-协议; 占位节点用原名)"""
     return _build_nodes_with_names(nodes)[0]
 
 
-def generate(nodes, template=None):
-    node_text, groups_by_region = _build_nodes_with_names(nodes)
-    if template and PLACEHOLDER in template:
-        return template.replace(PLACEHOLDER, node_text)
-    # 无模板兜底: 最小可用配置，按地区组承接节点，避免主选择组塞满单节点
-    group_lines = []
-    region_group_names = []
-    for r in sort_regions(groups_by_region.keys()):
-        names = groups_by_region[r]
-        gname = f"{region_label(r)}节点"
-        region_group_names.append(gname)
-        group_lines.append(f"{gname} = url-test, {', '.join(names)}, interval=300")
-    choices = ", ".join(region_group_names + ["DIRECT"]) if region_group_names else "DIRECT"
-    return f"""[General]
-ip-mode = v4-only
-dns-server = system
+def _compile_loon_sections(raw_text, all_names, groups_by_region, xhs_default_region="", xhs_allowed_regions=None):
+    cleaned = strip_mitm_sections(raw_text)
+    lines = cleaned.splitlines()
 
-[Proxy]
-{node_text}
+    # Pass 1: 找出 [Proxy Group] 中无节点的地区组并记录
+    dropped_groups = set()
+    sec = ""
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith("[") and s.endswith("]"):
+            sec = s.lower()
+            continue
+        if sec == "[proxy group]" and "=" in s and not s.startswith("#"):
+            gname = s.split("=", 1)[0].strip()
+            if gname in REGION_GROUP_MAP:
+                rcode = REGION_GROUP_MAP[gname]
+                if not groups_by_region.get(rcode):
+                    dropped_groups.add(gname)
 
-[Proxy Group]
-节点选择 = select, {choices}
-{chr(10).join(group_lines)}
+    allowed_xhs = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
+    if xhs_default_region in allowed_xhs:
+        allowed_xhs = [xhs_default_region] + [r for r in allowed_xhs if r != xhs_default_region]
+    allowed_xhs_gnames = [CODE_TO_GROUP_NAME[r] for r in allowed_xhs if r in CODE_TO_GROUP_NAME and groups_by_region.get(r)]
 
-[Rule]
-GEOIP,CN,DIRECT
-FINAL,节点选择
-"""
+    # Pass 2: 重写 [Proxy Group] 与补齐 [Remote Rule] 的 tag/policy
+    out = []
+    sec = ""
+    defined_groups = set()
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith("[") and s.endswith("]"):
+            sec = s.lower()
+            out.append(ln)
+            continue
+
+        if sec == "[proxy group]" and "=" in s and not s.startswith("#"):
+            gname, rhs = [x.strip() for x in ln.split("=", 1)]
+            if gname in dropped_groups:
+                continue
+            tokens = [t.strip() for t in rhs.split(",") if t.strip()]
+            if not tokens:
+                continue
+            gtype = tokens[0]
+            items, opts = [], []
+            for t in tokens[1:]:
+                if "=" in t:
+                    k = t.split("=", 1)[0].strip().lower()
+                    if k in ("policy-regex-filter",):
+                        continue
+                    opts.append(t)
+                else:
+                    items.append(t)
+
+            if gname in REGION_GROUP_MAP:
+                items = list(groups_by_region[REGION_GROUP_MAP[gname]])
+            elif gname in ALL_NODE_GROUPS:
+                items = list(all_names) if all_names else ["DIRECT"]
+            elif "小红书" in gname:
+                if allowed_xhs_gnames:
+                    items = list(allowed_xhs_gnames)
+                else:
+                    kept = [x for x in items if x not in dropped_groups and x not in ("DIRECT", "🇭🇰 香港", "🇹🇼 台湾")]
+                    items = kept if kept else ["REJECT"]
+            else:
+                items = [x for x in items if x not in dropped_groups]
+                if not items:
+                    items = (list(all_names) or ["DIRECT"]) if gname in ("🚀 节点选择", "节点选择") else ["DIRECT"]
+
+            defined_groups.add(gname)
+            rebuilt = f"{gname} = {gtype}, {', '.join(items)}"
+            if opts:
+                rebuilt += f", {', '.join(opts)}"
+            out.append(rebuilt)
+            continue
+
+        if sec == "[remote rule]" and s and not s.startswith("#") and s.startswith("http"):
+            parts = [p.strip() for p in ln.split(",") if p.strip()]
+            url = parts[0]
+            has_pol = any(p.lower().startswith("policy=") for p in parts[1:])
+            has_tag = any(p.lower().startswith("tag=") for p in parts[1:])
+            if not has_pol and len(parts) >= 2 and "=" not in parts[1]:
+                pol = parts[1]
+                m_tag = re.search(r"/([A-Za-z0-9_+-]+)\.(?:list|lsr)$", url)
+                tag_val = m_tag.group(1) if m_tag else "规则集"
+                out.append(f"{url}, policy={pol}, tag={tag_val}, enabled=true")
+                continue
+            if not has_tag:
+                m_tag = re.search(r"/([A-Za-z0-9_+-]+)\.(?:list|lsr)$", url)
+                tag_val = m_tag.group(1) if m_tag else "规则集"
+                out.append(ln.rstrip() + f", tag={tag_val}")
+                continue
+
+        out.append(ln)
+    return "\n".join(out).rstrip() + "\n"
 
 
-def generate_corp(nodes, xhs_default_region="", xhs_allowed_regions=None):
-    """企业空间 Loon 动态配置：自动剔除空地区分组，主走美国并内置小红书合规地区锁定。"""
-    node_text, groups_by_region = _build_nodes_with_names(nodes)
-    pref_order = ["us", "hk", "au", "sg", "jp", "uk", "nz", "it", "de", "kr", "tw", "other"]
-    present = sorted(groups_by_region.keys(), key=lambda r: pref_order.index(r) if r in pref_order else 99)
-
-    group_lines = []
-    reg_gnames = {}
-    for r in present:
-        gname = f"{region_label(r)}节点"
-        reg_gnames[r] = gname
-        group_lines.append(f"{gname} = url-test, {', '.join(groups_by_region[r])}, url=http://www.gstatic.com/generate_204, interval=300")
-
-    main_choices = [reg_gnames[r] for r in present] + ["DIRECT"]
-    allowed = [r for r in (xhs_allowed_regions or ["us", "uk", "nz", "it"]) if r not in ("cn", "hk", "tw", "mo")]
-    if xhs_default_region in allowed:
-        allowed = [xhs_default_region] + [r for r in allowed if r != xhs_default_region]
-    xhs_choices = [reg_gnames[r] for r in allowed if r in reg_gnames] or ["REJECT"]
-
-    return f"""[General]
-ip-mode = v4-only
-dns-server = 223.5.5.5, 119.29.29.29
-doh-server = https://dns.alidns.com/dns-query
-proxy-test-url = http://www.gstatic.com/generate_204
-internet-test-url = http://connect.rom.miui.com/generate_204
-skip-proxy = 192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 127.0.0.1, localhost, *.local
-
-[Proxy]
-{node_text}
-
-[Proxy Group]
-🚀 办公主选 = select, {', '.join(main_choices)}
-📕 小红书运营 = select, {', '.join(xhs_choices)}
-{chr(10).join(group_lines)}
-
-[Rule]
-DOMAIN-SUFFIX,xiaohongshu.com,📕 小红书运营
-DOMAIN-SUFFIX,xhscdn.com,📕 小红书运营
-DOMAIN-SUFFIX,xhslink.com,📕 小红书运营
-DOMAIN-SUFFIX,rednote.com,📕 小红书运营
-DOMAIN-KEYWORD,xiaohongshu,📕 小红书运营
-DOMAIN-SUFFIX,cn,DIRECT
-GEOIP,CN,DIRECT
-FINAL,🚀 办公主选
-"""
+def generate(nodes, template=None, pool="personal", xhs_default_region="", xhs_allowed_regions=None):
+    node_text, all_names, groups_by_region = _build_nodes_with_names(nodes)
+    tpl = template if (template and PLACEHOLDER in template) else build_loon_template(pool == "corp")
+    rendered = tpl.replace(PLACEHOLDER, node_text)
+    return _compile_loon_sections(
+        rendered, all_names, groups_by_region,
+        xhs_default_region=xhs_default_region, xhs_allowed_regions=xhs_allowed_regions,
+    )

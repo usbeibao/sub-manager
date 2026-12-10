@@ -1,3 +1,7 @@
+from rich_templates import (
+    CERT_SECRET_RE, strip_mitm_sections,
+    build_loon_template, build_quanx_template, build_shadowrocket_template,
+)
 import ipaddress
 import calendar
 """
@@ -24,6 +28,9 @@ DEFAULT_CORP_POLICY = {
     "corp_sub_base_url": "",
     "default_ip_limit_24h": 5,
     "ip_over_action": "warn",
+    "auto_rotate_days": 7,
+    "rotate_grace_hours": 48,
+    "show_guide_raw_nodes": False,
     "office_ips": [],  # "warn" | "pause"
     "xhs_allowed_regions": ["us", "uk", "nz", "it"],
     "block_bt": True,
@@ -243,6 +250,9 @@ def init_db():
             "throttle_rate": "TEXT DEFAULT ''",
             "xhs_default_region": "TEXT DEFAULT ''",
             "last_proxy_seen": "TEXT DEFAULT ''",
+            "prev_client_uuid": "TEXT DEFAULT ''",
+            "prev_uuid_invalid_after": "TEXT DEFAULT ''",
+            "uuid_rotated_at": "TEXT DEFAULT ''",
         }
         for col, defn in token_migrations.items():
             if col not in cols:
@@ -274,6 +284,7 @@ def init_db():
             conn.execute("ALTER TABLE agent_heartbeats ADD COLUMN online_users INTEGER NOT NULL DEFAULT 0")
         if "reload_mode" not in hb_cols:
             conn.execute("ALTER TABLE agent_heartbeats ADD COLUMN reload_mode TEXT DEFAULT ''")
+        conn.execute("UPDATE tokens SET uuid_rotated_at=CURRENT_TIMESTAMP WHERE COALESCE(uuid_rotated_at, '') = ''")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_nodes_source ON nodes(source_id, source_key) WHERE source_id != ''")
         clean_stored_templates(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_nodes_enabled_sort ON nodes(enabled, sort_order, id)")
@@ -488,6 +499,12 @@ def set_corp_policy(patch_data):
         cur["default_ip_limit_24h"] = max(0, int(patch_data["default_ip_limit_24h"] or 0))
     if "ip_over_action" in patch_data and patch_data["ip_over_action"] in ("warn", "pause"):
         cur["ip_over_action"] = patch_data["ip_over_action"]
+    if "auto_rotate_days" in patch_data:
+        cur["auto_rotate_days"] = max(0, min(365, int(patch_data["auto_rotate_days"] or 0)))
+    if "rotate_grace_hours" in patch_data:
+        cur["rotate_grace_hours"] = max(0, min(168, int(patch_data["rotate_grace_hours"] or 0)))
+    if "show_guide_raw_nodes" in patch_data:
+        cur["show_guide_raw_nodes"] = bool(patch_data["show_guide_raw_nodes"])
     if "office_ips" in patch_data:
         raw_o = patch_data["office_ips"]
         parts = raw_o if isinstance(raw_o, list) else re.split(r"[\r\n,;]+", str(raw_o or ""))
@@ -1239,7 +1256,7 @@ def get_template(target, pool="personal"):
     return sanitize_template(target, get_setting(_tpl_setting_key(target, pool)))
 
 
-def set_template(target, content, record_history=False, note="", pool="personal"):
+def _v36_orig_set_template(target, content, record_history=False, note="", pool="personal"):
     clean = sanitize_template(target, content)
     skey = _tpl_setting_key(target, pool)
     hkey = _tpl_hist_key(target, pool)
@@ -1305,7 +1322,7 @@ def get_known_isp_map():
     return mp
 
 
-def init_templates(defaults: dict, pool="personal"):
+def _v36_orig_init_templates(defaults: dict, pool="personal"):
     for target, content in defaults.items():
         if get_template(target, pool=pool) is None:
             set_template(target, content, pool=pool)
@@ -1343,3 +1360,135 @@ def set_clash_rules(rules):
 def init_clash_rules():
     if get_setting("clash_rules") is None:
         set_clash_rules(DEFAULT_CLASH_RULES)
+
+
+def set_template(target, content, *args, **kwargs):
+    """保存模板前：若含真实 CA 私钥/密码则抛错拦截；若仅含普通 [Mitm]/mitm: 段则自动剥离净化。"""
+    raw = content or ""
+    if CERT_SECRET_RE.search(raw):
+        _v36_orig_set_template(target, raw, *args, **kwargs)
+        raise ValueError("安全拦截：订阅模板严禁包含 CA 私钥证书或密码凭据")
+    cleaned = strip_mitm_sections(raw)
+    return _v36_orig_set_template(target, cleaned, *args, **kwargs)
+
+
+def init_templates(defaults, pool="personal", *args, **kwargs):
+    """启动时注入 v3.6 丰富无 MitM 默认模板，并自动平滑升级现网未手改过的旧版内置模板。"""
+    import sqlite3 as _sq
+    import time as _tm
+    pool_clean = normalize_pool(pool)
+    is_corp = (pool_clean == "corp")
+    raw_Snapshot = dict(defaults or {})
+
+    upgraded = {}
+    for k, v in raw_Snapshot.items():
+        base_k = k.split(":", 1)[1] if ":" in k else k
+        k_corp = True if k.startswith("corp:") else is_corp
+        if base_k == "loon":
+            upgraded[k] = build_loon_template(k_corp)
+        elif base_k == "quanx":
+            upgraded[k] = build_quanx_template(k_corp)
+        elif base_k == "shadowrocket":
+            upgraded[k] = build_shadowrocket_template(k_corp)
+        else:
+            upgraded[k] = strip_mitm_sections(v or "")
+
+    if isinstance(defaults, dict):
+        defaults.update(upgraded)
+
+    res = _v36_orig_init_templates(upgraded, pool=pool, *args, **kwargs)
+
+    flag_key = f"tpl_v36_pool_{pool_clean}"
+    for _attempt in range(5):
+        try:
+            with get_db() as conn:
+                done = conn.execute("SELECT value FROM settings WHERE key=?", (flag_key,)).fetchone()
+            if done:
+                break
+            for k, old_raw in raw_Snapshot.items():
+                base_k = k.split(":", 1)[1] if ":" in k else k
+                cur_c = get_template(base_k, pool=pool_clean) or ""
+                if not cur_c or CERT_SECRET_RE.search(cur_c):
+                    continue
+                old_norm = (old_raw or "").strip()
+                old_clean_norm = strip_mitm_sections(old_raw or "").strip()
+                cur_norm = cur_c.strip()
+                is_unedited_builtin = (
+                    cur_norm in (old_norm, old_clean_norm)
+                    or ("XiaoHongShu/XiaoHongShu.list" in cur_c and "tag=" not in cur_c)
+                )
+                target_new = upgraded[k] if is_unedited_builtin else strip_mitm_sections(cur_c)
+                if target_new.strip() != cur_norm:
+                    set_template(base_k, target_new, pool=pool_clean)
+            with get_db() as conn:
+                conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (flag_key,))
+            break
+        except _sq.OperationalError as exc:
+            if "locked" in str(exc).lower() and _attempt < 4:
+                _tm.sleep(0.05 * (_attempt + 1))
+                continue
+            raise
+    return res
+
+
+def rotate_corp_uuids(grace_hours=None, token_id=None):
+    """无感轮换企业员工专属节点 UUID：新码立即下发，旧码保留 grace_hours 小时宽限期不断网。"""
+    import uuid as _uuid
+    policy = get_corp_policy()
+    gh = int(policy.get("rotate_grace_hours", 48) if grace_hours is None else grace_hours)
+    gh = max(0, min(168, gh))
+    valid_until = (datetime.now(timezone.utc) + timedelta(hours=gh)).strftime("%Y-%m-%d %H:%M:%S") if gh > 0 else ""
+
+    rotated = 0
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        if token_id:
+            rows = conn.execute("SELECT id, client_uuid FROM tokens WHERE id=? AND pool='corp'", (int(token_id),)).fetchall()
+        else:
+            rows = conn.execute("SELECT id, client_uuid FROM tokens WHERE pool='corp' AND enabled=1").fetchall()
+        for r in rows:
+            old_u = (r["client_uuid"] or "").strip()
+            new_u = str(_uuid.uuid4())
+            prev_u = old_u if (gh > 0 and old_u) else ""
+            conn.execute(
+                """UPDATE tokens
+                   SET client_uuid=?, prev_client_uuid=?, prev_uuid_invalid_after=?, uuid_rotated_at=CURRENT_TIMESTAMP
+                   WHERE id=?""",
+                (new_u, prev_u, valid_until if prev_u else "", r["id"]),
+            )
+            rotated += 1
+    return {"rotated_count": rotated, "grace_hours": gh, "valid_until_utc": valid_until}
+
+
+def maybe_auto_rotate_corp_uuids():
+    policy = get_corp_policy()
+    days = int(policy.get("auto_rotate_days") or 0)
+    if days <= 0:
+        return 0
+    gh = max(0, min(168, int(policy.get("rotate_grace_hours", 48))))
+    valid_until = (datetime.now(timezone.utc) + timedelta(hours=gh)).strftime("%Y-%m-%d %H:%M:%S") if gh > 0 else ""
+    import uuid as _uuid
+    rotated = 0
+    with get_db() as conn:
+        due = conn.execute(
+            """SELECT id, client_uuid FROM tokens
+               WHERE pool='corp' AND enabled=1
+                 AND COALESCE(uuid_rotated_at, '') != ''
+                 AND uuid_rotated_at <= datetime('now', ?)""",
+            (f"-{days} days",),
+        ).fetchall()
+        if not due:
+            return 0
+        conn.execute("BEGIN IMMEDIATE")
+        for r in due:
+            old_u = (r["client_uuid"] or "").strip()
+            new_u = str(_uuid.uuid4())
+            prev_u = old_u if (gh > 0 and old_u) else ""
+            conn.execute(
+                """UPDATE tokens
+                   SET client_uuid=?, prev_client_uuid=?, prev_uuid_invalid_after=?, uuid_rotated_at=CURRENT_TIMESTAMP
+                   WHERE id=?""",
+                (new_u, prev_u, valid_until if prev_u else "", r["id"]),
+            )
+            rotated += 1
+    return rotated

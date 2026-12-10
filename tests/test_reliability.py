@@ -955,8 +955,70 @@ class BackendTests(unittest.TestCase):
 
         # 引导页包含标准保留 = 填充的 b64Std、Loon/圈X 专属 Scheme 以及单节点原生 vless:// 列表
         guide = self.client.get(f'/sub/{tok}/guide').data.decode()
-        for kw in ('loon://import?sub=', 'quantumult-x:///add-resource?remote-resource=', 'b64Std(', 'directNodesCard', 'vless://'):
+        for kw in ('loon://import?sub=', 'quantumult-x:///add-resource?remote-resource=', 'b64Std(', 'directNodesCard'):
             self.assertIn(kw, guide)
+
+
+
+    def test_p16_rich_loon_quanx_no_mitm_nekobox_title_and_grace_rotation(self):
+        sys.path.insert(0, str(ROOT))
+        import sub_agent
+
+        models.create_node(dict(
+            name='tff-sjc-1-Reality', type='reality', server='198.51.100.20', port=26513,
+            region='us', pool='corp', multi_user=True,
+            params=dict(uuid='u-base', pbk='a'*43, sni='gateway.icloud.com'),
+        ))
+        tok = models.create_token(label='赵敏', pool='corp', dept='海外运营')
+        tok_before = models.get_token(tok)
+        old_uuid = tok_before['client_uuid']
+
+        loon_body = self.client.get(f'/sub/{tok}/loon.lcf').data.decode()
+        self.assertIn('tag=小红书运营, enabled=true', loon_body)
+        self.assertIn('tag=OpenAI, enabled=true', loon_body)
+        self.assertIn('🇺🇸 美国 = url-test, 美国-Reality', loon_body)
+        self.assertNotIn('🇭🇰 香港', loon_body)
+        self.assertNotIn('[Mitm]', loon_body)
+        self.assertNotIn('ca-p12', loon_body)
+
+        qx_body = self.client.get(f'/sub/{tok}/quanx.conf').data.decode()
+        self.assertIn('tag=OpenAI, force-policy=💬 Ai平台', qx_body)
+        self.assertIn('url-latency-benchmark=🇺🇸 美国, 美国-Reality', qx_body)
+        self.assertNotIn('🇭🇰 香港', qx_body)
+        self.assertNotIn('[mitm]', qx_body.lower())
+
+        sr_body = self.client.get(f'/sub/{tok}/shadowrocket.conf').data.decode()
+        self.assertNotIn('[mitm]', sr_body.lower())
+
+        r_nb = self.client.get(f'/sub/{tok}?target=nekobox', headers={'User-Agent': 'NekoBox/1.3'})
+        self.assertNotIn('.txt', r_nb.headers.get('Content-Disposition', ''))
+        self.assertTrue(r_nb.headers.get('Profile-Title', '').startswith('base64:'))
+
+        guide_corp = self.client.get(f'/sub/{tok}/guide').data.decode()
+        self.assertNotIn('vless://', guide_corp)
+        self.assertNotIn('198.51.100.20', guide_corp)
+        self.assertNotIn(old_uuid, guide_corp)
+
+        r_rot = self.client.post('/api/admin/corp/rotate-uuids', json={'grace_hours': 48})
+        self.assertEqual(r_rot.status_code, 200)
+        new_uuid = models.get_token(tok)['client_uuid']
+        self.assertNotEqual(new_uuid, old_uuid)
+        self.assertIn(new_uuid, self.client.get(f'/sub/{tok}/clash.yaml').data.decode())
+        self.assertNotIn(old_uuid, self.client.get(f'/sub/{tok}/clash.yaml').data.decode())
+
+        hdr = {'Authorization': 'Bearer test-push-only'}
+        ag_users = self.client.get('/api/agent/config', headers=hdr).json['users']
+        uuids_on_node = {u['uuid'] for u in ag_users if u['token_id'] == tok_before['id']}
+        self.assertEqual(uuids_on_node, {old_uuid, new_uuid})
+
+        for u in ag_users:
+            u['throttled'] = True
+        doc = {'inbounds': [{'port': 26513, 'protocol': 'vless', 'tag': 'R1', 'settings': {'clients': []},
+                             'streamSettings': {'network': 'tcp', 'security': 'reality', 'realitySettings': {'publicKey': 'a'*43}}}],
+               'outbounds': [{'tag': 'direct', 'protocol': 'freedom', 'settings': {}}], 'routing': {'rules': []}}
+        cand = sub_agent.transform_xray_config(doc, ag_users, {'block_bt': True})
+        thr_tags = [o['tag'] for o in cand['outbounds'] if o['tag'].startswith('sm-thr-')]
+        self.assertEqual(len(thr_tags), len(set(thr_tags)))
 
 
 class ScriptTests(unittest.TestCase):
