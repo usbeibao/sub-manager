@@ -287,6 +287,36 @@
     flex-shrink: 0;
   }
 
+  /* 服务器机房月流量进度条卡片 */
+  .srv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .srv-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .srv-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border2);
+    overflow: hidden;
+    margin: 9px 0 7px;
+  }
+  .srv-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent-grad);
+    transition: width .3s;
+  }
+  .srv-fill.warn { background: linear-gradient(90deg, #f59e0b, #ea580c); }
+  .srv-fill.danger { background: linear-gradient(90deg, #ef4444, #dc2626); }
+
   /* 个人 / 企业双空间切换胶囊 */
   .pool-switch {
     display: inline-flex;
@@ -1011,11 +1041,38 @@
         </div>
       </div>
 
+      <!-- 单台服务器机房月流量监控条 (配置了服务器账单即自动展示，个人/企业空间均可用) -->
+      <div v-if="poolServers.length" class="srv-grid">
+        <div v-for="s in poolServers" :key="s.host" class="srv-card">
+          <div class="between">
+            <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px">
+              <span>🖥 {{s.label || s.host}}</span>
+              <span v-if="s.nic_name" class="badge mono">{{s.nic_name}}</span>
+            </div>
+            <button class="sm" style="height:26px;padding:0 8px;font-size:11.5px" @click="editServerBilling(s)">周期/校准</button>
+          </div>
+          <div class="between" style="margin-top:8px;font-size:12.5px">
+            <span class="mono"><b>{{fmtBytes(s.used_bytes)}}</b> <span class="muted">/ {{s.monthly_quota_gb>0?(s.monthly_quota_gb+' GB'):'不限额'}}</span></span>
+            <span class="badge" :class="s.status==='danger'?'danger':(s.status==='warn'?'warn':'accent')">
+              {{s.monthly_quota_gb>0 ? (s.usage_pct+'%') : billingModeLabel(s.billing_mode)}}
+            </span>
+          </div>
+          <div class="srv-bar" v-if="s.monthly_quota_gb>0">
+            <div class="srv-fill" :class="s.status" :style="{width: Math.min(100, s.usage_pct)+'%'}"></div>
+          </div>
+          <div class="between muted" style="font-size:11.5px;margin-top:4px">
+            <span>每月 {{s.billing_day}} 号重置 (剩 {{s.days_left}} 天)</span>
+            <span>今日 {{fmtBytes(s.today_used_bytes)}}</span>
+          </div>
+        </div>
+      </div>
+
       <!-- 节点管理面板 -->
       <section class="panel">
         <div class="panel-hd">
           <div class="row" style="flex:1;min-width:240px">
             <h2>📡 {{activePool==='corp'?'企业办公节点池':'个人节点矩阵'}} <span class="badge">{{filteredNodes.length}}<span v-if="searchQuery"> / {{poolNodes.length}}</span></span></h2>
+            <button class="sm soft" @click="openServerModal" title="配置各 VPS 机房账单重置日、月流量包上限与当前已用校准">🖥 机房月流量<span v-if="poolServers.length"> ({{poolServers.length}})</span></button>
             <div class="search-wrap">
               <span class="search-ico">🔍</span>
               <input ref="searchInput" type="text" v-model="searchQuery" placeholder="筛选名称 / 域名 / 协议 / 备注...">
@@ -1742,7 +1799,7 @@
       <div class="sheet-grip"></div>
       <div class="between" style="margin-bottom:10px">
         <h2>📊 企业员工流量账单 ({{trafficData.day||'今日'}})</h2>
-        <button class="sm" @click="openCorpTraffic">↻ 刷新实时数据</button>
+        <div class="row"><button class="sm soft" @click="showCorpTraffic=false;openServerModal()">🖥 机房月流量管理</button><button class="sm" @click="openCorpTraffic">↻ 刷新实时数据</button></div>
       </div>
       <div v-if="trafficData.agents && trafficData.agents.length" class="row" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
         <span class="muted" style="font-size:12px">在线节点 Agent:</span>
@@ -1774,6 +1831,110 @@
       </div>
       <div class="row" style="justify-content:flex-end;margin-top:14px">
         <button @click="showCorpTraffic=false">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 单台服务器机房月流量与账单周期管理弹窗 -->
+  <div v-if="showServerModal" class="modal-bg" @click.self="showServerModal=false">
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <div class="between" style="margin-bottom:10px;flex-wrap:wrap">
+        <h2>🖥 服务器机房月流量与账单周期 ({{activePool==='corp'?'🏢 企业池':'🏠 个人池'}})</h2>
+        <div class="row">
+          <button class="sm" @click="loadServerBilling">↻ 刷新</button>
+          <button class="sm primary" @click="newServerBilling">+ 添加服务器账单</button>
+        </div>
+      </div>
+      <p class="muted" style="font-size:12px;margin-bottom:12px">
+        节点运行 <code class="mono">sub_agent.py</code> 后每 60 秒自动采集物理网卡真实流量；中途接入可填写「校准当前已用 GB」与机房后台对齐，到账单日自动归零进入下一周期。
+      </p>
+
+      <div v-if="poolCandidates.length" class="row" style="margin-bottom:12px;padding:9px 12px;border:1px dashed var(--border);border-radius:10px;background:var(--bg-elev)">
+        <span class="muted" style="font-size:12px">发现未设账单的节点机（点击一键纳管）：</span>
+        <button v-for="c in poolCandidates" :key="c.host" class="sm soft" @click="quickAddCandidate(c)">+ {{c.host}}</button>
+      </div>
+
+      <div v-if="srvForm" style="padding:14px;border:1px solid var(--accent);border-radius:12px;margin-bottom:14px;background:var(--bg-elev)">
+        <div style="font-weight:700;margin-bottom:8px">{{srvForm._isNew ? '新增服务器账单配置' : ('编辑服务器账单 — ' + srvForm.host)}}</div>
+        <div class="grid3">
+          <div><label style="margin-top:0">服务器主机标识 (需与 NODE_NAME 一致)</label><input class="mono" v-model="srvForm.host" :disabled="!srvForm._isNew" placeholder="如 tff-sjc-1"></div>
+          <div><label style="margin-top:0">显示名称 / 备注名</label><input v-model="srvForm.label" placeholder="如 圣何塞主力1号"></div>
+          <div><label style="margin-top:0">归属隔离空间</label>
+            <select v-model="srvForm.pool">
+              <option value="corp">🏢 企业办公池</option>
+              <option value="personal">🏠 个人自用池</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid3">
+          <div><label>每月账单重置日 (1~31 号)</label><input type="number" min="1" max="31" step="1" v-model.number="srvForm.billing_day"></div>
+          <div><label>机房月流量额度 (GB, 0=不限)</label><input type="number" min="0" step="10" v-model.number="srvForm.monthly_quota_gb" placeholder="如 1000 或 2000"></div>
+          <div><label>机房计费方向口径</label>
+            <select v-model="srvForm.billing_mode">
+              <option value="both">双向合计 (网卡入站 + 出站)</option>
+              <option value="out_only">仅计出站 (Outbound Only)</option>
+              <option value="max_dir">单向取大 max(入站, 出站)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid3">
+          <div><label>流量预警百分比 (%)</label><input type="number" min="10" max="100" step="5" v-model.number="srvForm.warn_pct"></div>
+          <div><label>校准本周期当前已用 (GB, 留空不改)</label><input type="number" min="0" step="0.1" v-model="srvForm.sync_used_gb" placeholder="对照机房面板填当前已用"></div>
+          <div><label>续费与机房备注</label><input v-model="srvForm.note" placeholder="如 BWG 2TB/月 年付"></div>
+        </div>
+        <div class="muted" style="font-size:11.5px;margin-top:8px">
+          💡 提示：代理中转 1 GB 数据时网卡一进一出各约 1 GB；双向计费机房选「双向合计」，仅算出网或单向计费机房选「仅计出站」或「单向取大」。
+        </div>
+        <div class="row" style="justify-content:flex-end;margin-top:12px">
+          <button class="sm" @click="srvForm=null">取消</button>
+          <button class="sm primary" @click="saveServerBilling">保存账单设置</button>
+        </div>
+      </div>
+
+      <div v-if="!poolServers.length" class="muted" style="text-align:center;padding:26px">
+        当前空间暂未配置服务器账单，点击上方「+ 添加服务器账单」或候选节点机即可设置账单日与月额度。
+      </div>
+      <div v-else style="max-height:50vh;overflow:auto">
+        <table>
+          <thead><tr><th>服务器 / 网卡</th><th>账单周期与重置</th><th>本周期机房已用 / 额度</th><th>网卡入出 &amp; 实名净荷对照</th><th style="text-align:right">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="s in poolServers" :key="s.host">
+              <td>
+                <div style="font-weight:700">{{s.label || s.host}} <span v-if="s.label" class="muted mono" style="font-weight:400;font-size:11.5px">({{s.host}})</span></div>
+                <div class="muted" style="font-size:11.5px">
+                  <span v-if="s.nic_name">网卡 {{s.nic_name}} · </span>{{billingModeLabel(s.billing_mode)}}
+                  <span v-if="s.note"> · {{s.note}}</span>
+                </div>
+              </td>
+              <td style="font-size:12px">
+                <div class="mono">{{s.cycle_start}} → {{s.next_reset}}</div>
+                <div class="muted">每月 <b>{{s.billing_day}}</b> 号 · 剩 <b>{{s.days_left}}</b> 天</div>
+              </td>
+              <td>
+                <div class="mono">
+                  <b>{{fmtBytes(s.used_bytes)}}</b>
+                  <span class="muted"> / {{s.monthly_quota_gb>0?(s.monthly_quota_gb+' GB'):'不限'}}</span>
+                  <span v-if="s.monthly_quota_gb>0" class="badge" :class="s.status==='danger'?'danger':(s.status==='warn'?'warn':'accent')" style="margin-left:4px">{{s.usage_pct}}%</span>
+                </div>
+                <div class="muted" style="font-size:11.5px">今日增量: {{fmtBytes(s.today_used_bytes)}}</div>
+              </td>
+              <td class="mono muted" style="font-size:11.5px">
+                <div>网卡 ↓{{fmtBytes(s.cycle_rx_bytes)}} / ↑{{fmtBytes(s.cycle_tx_bytes)}}</div>
+                <div>实名代理净荷: {{fmtBytes(s.cycle_xray_bytes)}}</div>
+              </td>
+              <td>
+                <div class="row" style="justify-content:flex-end">
+                  <button class="sm" @click="editServerBilling(s)">编辑/校准</button>
+                  <button class="sm danger" @click="removeServerBilling(s)">删除</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px">
+        <button @click="showServerModal=false">关闭</button>
       </div>
     </div>
   </div>
@@ -1811,6 +1972,7 @@ createApp({
       showCorpPolicy:false, policyTab:'quota', dlOsTab:'windows', policyForm:{downloads:{windows:[],macos:[],ios:[],android:[]}},
       showBatchModal:false, batchText:'', batchBusy:false,
       showCorpTraffic:false, trafficData:{day:'',ranking:[],agents:[]},
+      serverBilling:[], serverCandidates:[], showServerModal:false, srvForm:null,
       searchQuery:'',
       nodeModal:null, nodeForm:{}, nodeErr:'', nodeParamsStr:'',
       showImport:false, importText:'', importResult:null, importing:false,
@@ -1871,6 +2033,12 @@ createApp({
       const t=this.nodeForm.type;
       return t&&this.paramsTemplates[t] ? '参考模板: '+this.paramsTemplates[t] : '';
     },
+    poolServers(){
+      return this.serverBilling.filter(s => (s.pool || 'corp') === this.activePool);
+    },
+    poolCandidates(){
+      return this.serverCandidates.filter(c => (c.pool || 'personal') === this.activePool);
+    },
     poolNodes(){
       return this.nodes.filter(n => (n.pool || 'personal') === this.activePool);
     },
@@ -1900,7 +2068,8 @@ createApp({
     alertCount(){
       const tokAlerts = this.poolTokens.filter(t=>t.expired || t.expiring || t.ip_over || t.throttled).length;
       const nodeAlerts = this.poolNodes.filter(n=>n.source_active===0).length;
-      return tokAlerts + nodeAlerts;
+      const srvAlerts = this.poolServers.filter(s=>s.status==='warn'||s.status==='danger').length;
+      return tokAlerts + nodeAlerts + srvAlerts;
     },
     filteredNodes(){
       const q = (this.searchQuery || '').trim().toLowerCase();
@@ -1968,6 +2137,7 @@ createApp({
         if(this.showBackup){ this.showBackup=false; return; }
         if(this.showCorpPolicy){ this.showCorpPolicy=false; return; }
         if(this.showBatchModal){ this.showBatchModal=false; return; }
+        if(this.showServerModal){ this.showServerModal=false; return; }
         if(this.showCorpTraffic){ this.showCorpTraffic=false; return; }
         if(this.showPw){ this.showPw=false; return; }
       }
@@ -2026,6 +2196,8 @@ createApp({
           this.tokens = b.tokens || [];
           this.pushToken = b.push_token || '';
           if(b.corp_policy) this.corpPolicy = b.corp_policy;
+          this.serverBilling = b.server_billing || [];
+          this.serverCandidates = b.server_candidates || [];
           try{ localStorage.setItem('sm_authed','1'); }catch(e){}
         }else{
           try{ localStorage.removeItem('sm_authed'); }catch(e){}
@@ -2416,6 +2588,57 @@ createApp({
       this.showCorpTraffic = true;
       try{
         this.trafficData = await this.api('/api/admin/corp/traffic');
+      }catch(e){ this.showToast(String(e),true); }
+    },
+    billingModeLabel(m){
+      return m==='out_only' ? '仅计出站' : (m==='max_dir' ? '单向取大' : '双向合计');
+    },
+    async loadServerBilling(){
+      try{
+        const r = await this.api('/api/admin/servers/billing');
+        this.serverBilling = r.servers || [];
+        this.serverCandidates = r.candidates || [];
+      }catch(e){ this.showToast(String(e),true); }
+    },
+    async openServerModal(){
+      this.srvForm = null;
+      this.showServerModal = true;
+      await this.loadServerBilling();
+    },
+    newServerBilling(){
+      this.srvForm = {_isNew:true, host:'', label:'', pool:this.activePool, billing_day:1, monthly_quota_gb:1000, billing_mode:'both', warn_pct:80, sync_used_gb:'', note:''};
+    },
+    quickAddCandidate(c){
+      this.srvForm = {_isNew:true, host:c.host, label:'', pool:this.activePool, billing_day:1, monthly_quota_gb:1000, billing_mode:'both', warn_pct:80, sync_used_gb:'', note:''};
+    },
+    editServerBilling(s){
+      this.showServerModal = true;
+      this.srvForm = {
+        _isNew:false, host:s.host, label:s.label||'', pool:s.pool||this.activePool,
+        billing_day:s.billing_day||1, monthly_quota_gb:s.monthly_quota_gb||0,
+        billing_mode:s.billing_mode||'both', warn_pct:s.warn_pct||80,
+        sync_used_gb:'', note:s.note||'',
+      };
+    },
+    async saveServerBilling(){
+      if(!this.srvForm || !String(this.srvForm.host||'').trim()){
+        this.showToast('请填写服务器主机标识',true); return;
+      }
+      try{
+        await this.api('/api/admin/servers/billing/'+encodeURIComponent(this.srvForm.host.trim()), {
+          method:'PUT', body:JSON.stringify(this.srvForm)
+        });
+        this.srvForm = null;
+        await this.loadServerBilling();
+        this.showToast('服务器账单周期与额度已保存');
+      }catch(e){ this.showToast(String(e),true); }
+    },
+    async removeServerBilling(s){
+      if(!confirm(`删除服务器「${s.label||s.host}」的机房账单监控配置？`)) return;
+      try{
+        await this.api('/api/admin/servers/billing/'+encodeURIComponent(s.host), {method:'DELETE'});
+        await this.loadServerBilling();
+        this.showToast('已移除');
       }catch(e){ this.showToast(String(e),true); }
     },
     runPreviewDebounced(){

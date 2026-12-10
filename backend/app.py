@@ -123,6 +123,8 @@ def create_app():
             "tokens": models.list_tokens(),
             "push_token": auth.get_push_token(),
             "corp_policy": models.get_corp_policy(),
+            "server_billing": models.list_server_billing(),
+            "server_candidates": models.list_server_candidates(),
         })
 
     @app.after_request

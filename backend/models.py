@@ -1,3 +1,4 @@
+import calendar
 """
 数据库模型 (SQLite)
 支持双空间隔离 (pool: 'personal' | 'corp')、员工专属 UUID、每日流量账单与可调企业策略。
@@ -8,7 +9,7 @@ import os
 import re
 import secrets
 import uuid as _uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, date
 from contextlib import contextmanager
 from template_safety import sanitize_template, clean_stored_templates
 
@@ -174,6 +175,34 @@ def init_db():
                 version         TEXT DEFAULT '',
                 last_seen       TEXT DEFAULT CURRENT_TIMESTAMP
             );
+
+            -- 单台服务器机房账单周期与月流量包配置表
+            CREATE TABLE IF NOT EXISTS server_billing (
+                host              TEXT PRIMARY KEY,
+                label             TEXT DEFAULT '',
+                pool              TEXT NOT NULL DEFAULT 'corp',
+                billing_day       INTEGER NOT NULL DEFAULT 1,
+                monthly_quota_gb  REAL NOT NULL DEFAULT 0,
+                billing_mode      TEXT NOT NULL DEFAULT 'both',
+                warn_pct          INTEGER NOT NULL DEFAULT 80,
+                calibration_bytes INTEGER NOT NULL DEFAULT 0,
+                calibration_cycle TEXT DEFAULT '',
+                nic_name          TEXT DEFAULT '',
+                note              TEXT DEFAULT '',
+                updated_at        TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+
+            -- 单台服务器按日物理网卡与代理净荷流量流水表 (保留最近 95 天)
+            CREATE TABLE IF NOT EXISTS server_traffic_daily (
+                host            TEXT NOT NULL,
+                day             TEXT NOT NULL,
+                rx_bytes        INTEGER NOT NULL DEFAULT 0,
+                tx_bytes        INTEGER NOT NULL DEFAULT 0,
+                xray_up_bytes   INTEGER NOT NULL DEFAULT 0,
+                xray_down_bytes INTEGER NOT NULL DEFAULT 0,
+                updated_at      TEXT DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (host, day)
+            );
             """
         )
         # Serialize schema inspection and migration across Gunicorn workers.
@@ -228,6 +257,7 @@ def init_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_nodes_identity ON nodes(server, port, type)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tpl_hist_target ON template_history(target, id DESC)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_traffic_day ON token_traffic_daily(day, token_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_srv_traffic_day ON server_traffic_daily(host, day)")
 
 
 # ---------------- 节点操作 ----------------
@@ -731,11 +761,47 @@ def token_status(tok):
 
 
 # ---------------- 节点端 sub-agent 流量记账与心跳 ----------------
-def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, throttled_users=0):
-    """原子累加各员工当日上下行流量并更新节点 Agent 心跳。"""
+def _clamp_billing_day(year: int, month: int, billing_day: int) -> int:
+    last_day = calendar.monthrange(year, month)[1]
+    return min(max(1, int(billing_day or 1)), last_day)
+
+
+def compute_billing_window(today_str: str, billing_day: int):
+    """根据当前日期与账单日 (1~31) 计算当前账单周期 [cycle_start, next_reset) 及剩余天数。"""
+    today = datetime.strptime(today_str, "%Y-%m-%d").date()
+    bday = max(1, min(31, int(billing_day or 1)))
+    this_reset = date(today.year, today.month, _clamp_billing_day(today.year, today.month, bday))
+    if today >= this_reset:
+        start_d = this_reset
+        ny, nm = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+        next_d = date(ny, nm, _clamp_billing_day(ny, nm, bday))
+    else:
+        py, pm = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+        start_d = date(py, pm, _clamp_billing_day(py, pm, bday))
+        next_d = this_reset
+    return start_d.strftime("%Y-%m-%d"), next_d.strftime("%Y-%m-%d"), (next_d - today).days
+
+
+def _calc_metered_bytes(rx_b: int, tx_b: int, xray_up: int, xray_down: int, mode: str) -> int:
+    if rx_b > 0 or tx_b > 0:
+        in_b, out_b = rx_b, tx_b
+    else:
+        in_b, out_b = xray_up + xray_down, xray_up + xray_down
+    if mode == "out_only":
+        return out_b
+    if mode == "max_dir":
+        return max(in_b, out_b)
+    return in_b + out_b
+
+
+def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, throttled_users=0, nic=None, pool="corp"):
+    """原子累加各员工当日流量、单机物理网卡流量并更新节点 Agent 心跳。"""
     policy = get_corp_policy()
     day = current_policy_day(policy.get("utc_offset", "+08:00"))
+    pool_clean = normalize_pool(pool)
     accepted = 0
+    batch_up, batch_down = 0, 0
+
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         for item in (stats or []):
@@ -746,6 +812,8 @@ def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, 
             down_b = max(0, int(item.get("down") or 0))
             if tid <= 0 or (up_b == 0 and down_b == 0):
                 continue
+            batch_up += up_b
+            batch_down += down_b
             conn.execute(
                 """INSERT INTO token_traffic_daily (token_id, day, up_bytes, down_bytes, updated_at)
                    VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -756,22 +824,224 @@ def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, 
                 (tid, day, up_b, down_b),
             )
             accepted += 1
+
+        srv_host = (str(host or "").strip() or (str(source_id or "").split(":")[0].strip()))[:120]
         if source_id:
             conn.execute(
                 """INSERT INTO agent_heartbeats (source_id, pool, host, synced_users, throttled_users, version, last_seen)
-                   VALUES (?, 'corp', ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                   VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                    ON CONFLICT(source_id) DO UPDATE SET
+                     pool=excluded.pool,
                      host=excluded.host,
                      synced_users=excluded.synced_users,
                      throttled_users=excluded.throttled_users,
                      version=excluded.version,
                      last_seen=CURRENT_TIMESTAMP""",
-                (str(source_id)[:128], str(host)[:120], int(synced_users), int(throttled_users), str(version)[:32]),
+                (str(source_id)[:128], pool_clean, srv_host, int(synced_users), int(throttled_users), str(version)[:32]),
             )
-        # 自动清理 60 天以前的日流量流水，保持 SQLite 轻量
-        cutoff = (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d")
-        conn.execute("DELETE FROM token_traffic_daily WHERE day < ?", (cutoff,))
-    return {"day": day, "accepted": accepted}
+
+        nic_rx, nic_tx, nic_iface = 0, 0, ""
+        if isinstance(nic, dict):
+            nic_rx = max(0, int(nic.get("rx") or 0))
+            nic_tx = max(0, int(nic.get("tx") or 0))
+            nic_iface = str(nic.get("iface") or "").strip()[:32]
+
+        if srv_host:
+            conn.execute(
+                """INSERT INTO server_billing (host, pool, nic_name)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(host) DO UPDATE SET
+                     nic_name = CASE WHEN excluded.nic_name != '' THEN excluded.nic_name ELSE server_billing.nic_name END""",
+                (srv_host, pool_clean, nic_iface),
+            )
+            if nic_rx > 0 or nic_tx > 0 or batch_up > 0 or batch_down > 0:
+                conn.execute(
+                    """INSERT INTO server_traffic_daily (host, day, rx_bytes, tx_bytes, xray_up_bytes, xray_down_bytes, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                       ON CONFLICT(host, day) DO UPDATE SET
+                         rx_bytes = server_traffic_daily.rx_bytes + excluded.rx_bytes,
+                         tx_bytes = server_traffic_daily.tx_bytes + excluded.tx_bytes,
+                         xray_up_bytes = server_traffic_daily.xray_up_bytes + excluded.xray_up_bytes,
+                         xray_down_bytes = server_traffic_daily.xray_down_bytes + excluded.xray_down_bytes,
+                         updated_at = CURRENT_TIMESTAMP""",
+                    (srv_host, day, nic_rx, nic_tx, batch_up, batch_down),
+                )
+
+        cutoff_tok = (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d")
+        cutoff_srv = (datetime.now() - timedelta(days=95)).strftime("%Y-%m-%d")
+        conn.execute("DELETE FROM token_traffic_daily WHERE day < ?", (cutoff_tok,))
+        conn.execute("DELETE FROM server_traffic_daily WHERE day < ?", (cutoff_srv,))
+    return {"day": day, "accepted": accepted, "host": srv_host}
+
+
+def list_server_billing(pool=None, today_override=None):
+    """列出单机机房月流量账单状态（含周期起止、校准后已用流量、实名代理对照与预警等级）。"""
+    policy = get_corp_policy()
+    today_str = today_override or current_policy_day(policy.get("utc_offset", "+08:00"))
+    with get_db() as conn:
+        if pool in VALID_POOLS:
+            rows = conn.execute("SELECT * FROM server_billing WHERE pool=? ORDER BY host ASC", (pool,)).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM server_billing ORDER BY pool DESC, host ASC").fetchall()
+        hb_map = {}
+        for h in conn.execute("SELECT * FROM agent_heartbeats ORDER BY last_seen DESC").fetchall():
+            hk = h["host"] or h["source_id"].split(":")[0]
+            if hk and hk not in hb_map:
+                hb_map[hk] = dict(h)
+
+        out = []
+        for r in rows:
+            d = dict(r)
+            host = d["host"]
+            c_start, c_next, days_left = compute_billing_window(today_str, d["billing_day"])
+            agg = conn.execute(
+                """SELECT COALESCE(SUM(rx_bytes), 0) AS s_rx,
+                          COALESCE(SUM(tx_bytes), 0) AS s_tx,
+                          COALESCE(SUM(xray_up_bytes), 0) AS s_xup,
+                          COALESCE(SUM(xray_down_bytes), 0) AS s_xdown
+                   FROM server_traffic_daily
+                   WHERE host=? AND day >= ? AND day < ?""",
+                (host, c_start, c_next),
+            ).fetchone()
+            td_row = conn.execute(
+                "SELECT rx_bytes, tx_bytes, xray_up_bytes, xray_down_bytes FROM server_traffic_daily WHERE host=? AND day=?",
+                (host, today_str),
+            ).fetchone()
+
+            s_rx, s_tx = int(agg["s_rx"]), int(agg["s_tx"])
+            s_xup, s_xdown = int(agg["s_xup"]), int(agg["s_xdown"])
+            mode = d.get("billing_mode") or "both"
+            raw_metered = _calc_metered_bytes(s_rx, s_tx, s_xup, s_xdown, mode)
+
+            calib = int(d.get("calibration_bytes") or 0) if d.get("calibration_cycle") == c_start else 0
+            used_bytes = max(0, raw_metered + calib)
+
+            td_used = 0
+            if td_row:
+                td_used = _calc_metered_bytes(
+                    int(td_row["rx_bytes"]), int(td_row["tx_bytes"]),
+                    int(td_row["xray_up_bytes"]), int(td_row["xray_down_bytes"]), mode
+                )
+
+            quota_gb = max(0.0, float(d.get("monthly_quota_gb") or 0))
+            quota_bytes = int(quota_gb * (1024 ** 3)) if quota_gb > 0 else 0
+            warn_pct = max(1, min(100, int(d.get("warn_pct") or 80)))
+            usage_pct = round((used_bytes / quota_bytes) * 100, 1) if quota_bytes > 0 else 0.0
+
+            status = "ok"
+            if quota_bytes > 0:
+                if usage_pct >= max(95, warn_pct):
+                    status = "danger"
+                elif usage_pct >= warn_pct:
+                    status = "warn"
+
+            hb = hb_map.get(host)
+            d.update({
+                "cycle_start": c_start,
+                "next_reset": c_next,
+                "days_left": days_left,
+                "cycle_rx_bytes": s_rx,
+                "cycle_tx_bytes": s_tx,
+                "cycle_xray_bytes": s_xup + s_xdown,
+                "raw_metered_bytes": raw_metered,
+                "active_calibration_bytes": calib,
+                "used_bytes": used_bytes,
+                "today_used_bytes": td_used,
+                "quota_bytes": quota_bytes,
+                "usage_pct": usage_pct,
+                "status": status,
+                "last_seen": hb["last_seen"] if hb else "",
+                "agent_version": hb["version"] if hb else "",
+            })
+            out.append(d)
+    return out
+
+
+def list_server_candidates():
+    """从现有节点 source_id / 节点名前缀提取尚未配置机房账单的服务器候选列表。"""
+    with get_db() as conn:
+        existing = {r["host"] for r in conn.execute("SELECT host FROM server_billing").fetchall()}
+        cands = []
+        seen = set(existing)
+        for r in conn.execute("SELECT name, server, source_id, pool, region FROM nodes ORDER BY id ASC").fetchall():
+            sid = (r["source_id"] or "").strip()
+            host = sid.split(":")[0].strip() if ":" in sid else ""
+            if not host:
+                nm = (r["name"] or "").strip()
+                m = re.match(r"^([A-Za-z0-9]+-[A-Za-z0-9]+-\d+)", nm)
+                host = m.group(1) if m else (r["server"] or nm)
+            host = host[:120]
+            if host and host not in seen:
+                seen.add(host)
+                cands.append({"host": host, "pool": normalize_pool(r["pool"]), "region": r["region"], "server": r["server"]})
+    return cands
+
+
+def upsert_server_billing(host: str, data: dict, today_override=None):
+    host_clean = str(host or "").strip()[:120]
+    if not re.fullmatch(r"[A-Za-z0-9_.:-]+", host_clean):
+        raise ValueError("服务器标识仅允许字母、数字、点、冒号、下划线与短横线")
+    policy = get_corp_policy()
+    today_str = today_override or current_policy_day(policy.get("utc_offset", "+08:00"))
+
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute("SELECT * FROM server_billing WHERE host=?", (host_clean,)).fetchone()
+        cur_d = dict(cur) if cur else {}
+
+        pool = normalize_pool(data.get("pool", cur_d.get("pool", "corp")))
+        label = str(data.get("label", cur_d.get("label", "")) or "").strip()[:80]
+        bday = max(1, min(31, int(data.get("billing_day", cur_d.get("billing_day", 1)) or 1)))
+        quota_gb = max(0.0, float(data.get("monthly_quota_gb", cur_d.get("monthly_quota_gb", 0)) or 0))
+        mode = str(data.get("billing_mode", cur_d.get("billing_mode", "both")) or "both")
+        if mode not in ("both", "out_only", "max_dir"):
+            mode = "both"
+        warn_pct = max(1, min(100, int(data.get("warn_pct", cur_d.get("warn_pct", 80)) or 80)))
+        nic_name = str(data.get("nic_name", cur_d.get("nic_name", "")) or "").strip()[:32]
+        note = str(data.get("note", cur_d.get("note", "")) or "").strip()[:200]
+
+        c_start, c_next, _ = compute_billing_window(today_str, bday)
+        calib_bytes = int(cur_d.get("calibration_bytes") or 0)
+        calib_cycle = cur_d.get("calibration_cycle") or ""
+
+        if data.get("reset_calibration"):
+            calib_bytes, calib_cycle = 0, ""
+        elif data.get("sync_used_gb") not in (None, ""):
+            target_bytes = max(0, int(float(data["sync_used_gb"]) * (1024 ** 3)))
+            agg = conn.execute(
+                """SELECT COALESCE(SUM(rx_bytes), 0) AS s_rx, COALESCE(SUM(tx_bytes), 0) AS s_tx,
+                          COALESCE(SUM(xray_up_bytes), 0) AS s_xup, COALESCE(SUM(xray_down_bytes), 0) AS s_xdown
+                   FROM server_traffic_daily WHERE host=? AND day >= ? AND day < ?""",
+                (host_clean, c_start, c_next),
+            ).fetchone()
+            raw_metered = _calc_metered_bytes(
+                int(agg["s_rx"]), int(agg["s_tx"]), int(agg["s_xup"]), int(agg["s_xdown"]), mode
+            )
+            calib_bytes = target_bytes - raw_metered
+            calib_cycle = c_start
+
+        conn.execute(
+            """INSERT INTO server_billing
+               (host, label, pool, billing_day, monthly_quota_gb, billing_mode, warn_pct,
+                calibration_bytes, calibration_cycle, nic_name, note, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+               ON CONFLICT(host) DO UPDATE SET
+                 label=excluded.label, pool=excluded.pool, billing_day=excluded.billing_day,
+                 monthly_quota_gb=excluded.monthly_quota_gb, billing_mode=excluded.billing_mode,
+                 warn_pct=excluded.warn_pct, calibration_bytes=excluded.calibration_bytes,
+                 calibration_cycle=excluded.calibration_cycle, nic_name=excluded.nic_name,
+                 note=excluded.note, updated_at=CURRENT_TIMESTAMP""",
+            (host_clean, label, pool, bday, quota_gb, mode, warn_pct, calib_bytes, calib_cycle, nic_name, note),
+        )
+    items = [s for s in list_server_billing(today_override=today_str) if s["host"] == host_clean]
+    return items[0] if items else None
+
+
+def delete_server_billing(host: str, clear_traffic: bool = False):
+    with get_db() as conn:
+        conn.execute("DELETE FROM server_billing WHERE host=?", (host,))
+        if clear_traffic:
+            conn.execute("DELETE FROM server_traffic_daily WHERE host=?", (host,))
 
 
 def list_corp_traffic_ranking(day=None, limit=50):

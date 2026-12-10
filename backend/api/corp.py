@@ -112,7 +112,36 @@ def export_corp_tokens_csv():
 @admin_required
 def corp_traffic():
     day = request.args.get("day") or None
-    return jsonify(models.list_corp_traffic_ranking(day=day, limit=250))
+    res = models.list_corp_traffic_ranking(day=day, limit=250)
+    res["servers"] = models.list_server_billing(pool="corp")
+    return jsonify(res)
+
+
+@bp.get("/api/admin/servers/billing")
+@admin_required
+def get_servers_billing():
+    pool = request.args.get("pool")
+    p_arg = pool if pool in ("personal", "corp") else None
+    return jsonify({"servers": models.list_server_billing(pool=p_arg), "candidates": models.list_server_candidates()})
+
+
+@bp.put("/api/admin/servers/billing/<host>")
+@admin_required
+def save_server_billing(host):
+    data = request.get_json(force=True) or {}
+    try:
+        item = models.upsert_server_billing(host, data)
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"ok": True, "server": item})
+
+
+@bp.delete("/api/admin/servers/billing/<host>")
+@admin_required
+def remove_server_billing(host):
+    clear_tf = request.args.get("clear_traffic") == "1"
+    models.delete_server_billing(host, clear_traffic=clear_tf)
+    return jsonify({"ok": True})
 
 
 def _build_agent_user_roster():
@@ -169,6 +198,8 @@ def agent_report_traffic():
         version=data.get("version", ""),
         synced_users=data.get("synced_users", 0),
         throttled_users=data.get("throttled_users", 0),
+        nic=data.get("nic"),
+        pool=data.get("pool", "corp"),
     )
     policy, users = _build_agent_user_roster()
     throttled_map = {u["token_id"]: u["throttle_rate"] for u in users if u["throttled"]}

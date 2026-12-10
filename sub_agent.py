@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "3.0"
+VERSION = "3.1"
 DEFAULT_ENV_FILE = Path("/etc/sub-agent/agent.env")
 DEFAULT_STATE_DIR = Path("/var/lib/sub-agent")
 SERVICE_NAME = "sub-agent.service"
@@ -46,6 +46,11 @@ NODE_NAME="tff-sjc-1"
 NODE_REGION="us"
 NODE_DOMAIN=""
 SOURCE_ID="tff-sjc-1:xray-new"
+NODE_POOL="corp"
+
+# 机房月流量物理网卡采集 (空字符串=自动探测默认路由网卡；单机多实例时仅主实例设 REPORT_NIC="1")
+NIC_INTERFACE=""
+REPORT_NIC="1"
 
 # 受管 Xray 实例信息 (灰度期可先指给 xray-new，不动老 xray)
 XRAY_SERVICE="xray-new"
@@ -93,6 +98,9 @@ def load_env_config(path: Path) -> dict:
         "NODE_REGION": os.environ.get("NODE_REGION", "us"),
         "NODE_DOMAIN": os.environ.get("NODE_DOMAIN", ""),
         "SOURCE_ID": os.environ.get("SOURCE_ID", ""),
+        "NODE_POOL": os.environ.get("NODE_POOL", "corp"),
+        "NIC_INTERFACE": os.environ.get("NIC_INTERFACE", ""),
+        "REPORT_NIC": os.environ.get("REPORT_NIC", "1"),
         "XRAY_SERVICE": os.environ.get("XRAY_SERVICE", "xray-new"),
         "XRAY_BIN": os.environ.get("XRAY_BIN", "/usr/local/bin/xray-new"),
         "XRAY_CONFIG": os.environ.get("XRAY_CONFIG", "/usr/local/etc/xray-new/config.json"),
@@ -357,7 +365,7 @@ def transform_xray_config(
     return doc
 
 
-def extract_corp_nodes(doc: dict, server_addr: str, node_name: str, region: str) -> list:
+def extract_corp_nodes(doc: dict, server_addr: str, node_name: str, region: str, pool: str = "corp") -> list:
     """从 Xray 配置提取对外直连节点，用于注册到面板 corp 企业池。"""
     nodes = []
     r_idx = 0
@@ -388,7 +396,7 @@ def extract_corp_nodes(doc: dict, server_addr: str, node_name: str, region: str)
                 "server": server_addr,
                 "port": port,
                 "region": region,
-                "pool": "corp",
+                "pool": "corp" if pool != "personal" else "personal",
                 "multi_user": True,
                 "params": {
                     "uuid": first_c.get("id") or FallbackUUID,
@@ -661,6 +669,75 @@ def restart_xray_checked(service: str):
     raise RuntimeError(f"{service} 重启后未进入 active 状态，正在自动回滚")
 
 
+
+def detect_default_nic(proc_route: Path = Path("/proc/net/route"), proc_dev: Path = Path("/proc/net/dev")) -> str:
+    """零子进程读取 /proc/net/route 自动识别默认公网出口网卡 (如 ens18 / eth0)。"""
+    if proc_route.is_file():
+        for line in proc_route.read_text(encoding="utf-8", errors="replace").splitlines()[1:]:
+            cols = line.split()
+            if len(cols) >= 4 and cols[1] == "00000000" and (int(cols[3], 16) & 1) and cols[0] != "lo":
+                return cols[0]
+    if proc_dev.is_file():
+        skip_re = re.compile(r"^(lo|docker|br-|veth|tun|tap|wg|sit|ip6tnl)")
+        for line in proc_dev.read_text(encoding="utf-8", errors="replace").splitlines()[2:]:
+            if ":" in line:
+                name = line.split(":", 1)[0].strip()
+                if name and not skip_re.match(name):
+                    return name
+    return ""
+
+
+def read_proc_net_dev(iface: str, proc_dev: Path = Path("/proc/net/dev")) -> tuple[int, int] | None:
+    if not iface or not proc_dev.is_file():
+        return None
+    for line in proc_dev.read_text(encoding="utf-8", errors="replace").splitlines()[2:]:
+        if ":" not in line:
+            continue
+        lhs, rhs = line.split(":", 1)
+        if lhs.strip() == iface:
+            fields = rhs.split()
+            if len(fields) >= 9:
+                return int(fields[0]), int(fields[8])
+    return None
+
+
+class NicDeltaTracker:
+    """维护物理网卡 rx/tx 水位线：首次运行仅建基线返回 0 增量；系统重启计数器归零时自动无缝续接。"""
+    def __init__(self, state_file: Path, preferred_iface: str = "",
+                 proc_route: Path = Path("/proc/net/route"), proc_dev: Path = Path("/proc/net/dev")):
+        self.state_file = state_file
+        self.preferred_iface = preferred_iface.strip()
+        self.proc_route = proc_route
+        self.proc_dev = proc_dev
+
+    def sample_delta(self) -> dict | None:
+        iface = self.preferred_iface or detect_default_nic(self.proc_route, self.proc_dev)
+        if not iface:
+            return None
+        pair = read_proc_net_dev(iface, self.proc_dev)
+        if pair is None:
+            return None
+        cur_rx, cur_tx = pair
+        prev = None
+        if self.state_file.is_file():
+            try:
+                prev = json.loads(self.state_file.read_text(encoding="utf-8"))
+            except Exception:
+                prev = None
+
+        atomic_write_preserve(
+            self.state_file,
+            (json.dumps({"iface": iface, "rx": cur_rx, "tx": cur_tx}) + "\n").encode("utf-8"),
+        )
+        if not isinstance(prev, dict) or prev.get("iface") != iface:
+            return {"iface": iface, "rx": 0, "tx": 0}
+        last_rx = int(prev.get("rx", cur_rx))
+        last_tx = int(prev.get("tx", cur_tx))
+        d_rx = (cur_rx - last_rx) if cur_rx >= last_rx else cur_rx
+        d_tx = (cur_tx - last_tx) if cur_tx >= last_tx else cur_tx
+        return {"iface": iface, "rx": max(0, d_rx), "tx": max(0, d_tx)}
+
+
 class AgentController:
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -669,6 +746,8 @@ class AgentController:
         self.secret_file = self.state_dir / "shaper.secret"
         self.orig_backup = self.state_dir / "original-config.json"
         self.pending_stats = {}  # {token_id: {"up": int, "down": int}} 网络闪断暂存队列
+        self.nic_tracker = NicDeltaTracker(self.state_dir / "nic_state.json", cfg.get("NIC_INTERFACE", ""))
+        self.pending_nic = {"iface": "", "rx": 0, "tx": 0}
 
     def get_shaper_secret(self) -> str:
         if self.secret_file.is_file():
@@ -699,14 +778,15 @@ class AgentController:
     def push_nodes(self) -> dict:
         _, _, doc = self.load_live_doc()
         server_addr = self.cfg["NODE_DOMAIN"].strip() or detect_public_ipv4()
-        nodes = extract_corp_nodes(doc, server_addr, self.cfg["NODE_NAME"], self.cfg["NODE_REGION"])
+        pool_val = "corp" if self.cfg.get("NODE_POOL") != "personal" else "personal"
+        nodes = extract_corp_nodes(doc, server_addr, self.cfg["NODE_NAME"], self.cfg["NODE_REGION"], pool=pool_val)
         if not nodes:
             raise RuntimeError(f"未在 {self.cfg['XRAY_CONFIG']} 中发现对外公网 REALITY 入站")
         payload = {
             "sync_version": 1,
             "source_id": self.cfg["SOURCE_ID"],
             "mode": "snapshot",
-            "pool": "corp",
+            "pool": pool_val,
             "multi_user": True,
             "nodes": nodes,
         }
@@ -731,21 +811,31 @@ class AgentController:
         if not dry_run:
             self.ensure_original_backup(raw_bytes, live_doc)
             self._collect_and_merge_stats(live_doc)
+            if str(self.cfg.get("REPORT_NIC", "1")) == "1":
+                nd = self.nic_tracker.sample_delta()
+                if nd:
+                    self.pending_nic["iface"] = nd["iface"]
+                    self.pending_nic["rx"] += nd["rx"]
+                    self.pending_nic["tx"] += nd["tx"]
 
-            # 先上报流量增量，拿到最新实时超额名单 (若某人刚超标，本轮直接一次到位切入限速)
+            # 先上报流量增量與网卡增量，拿到最新实时超额名单
             stats_list = [{"token_id": tid, "up": v["up"], "down": v["down"]}
                           for tid, v in self.pending_stats.items() if (v["up"] or v["down"])]
             throttled_now = {u["token_id"]: u.get("throttle_rate", "2mbps") for u in users if u.get("throttled")}
             try:
                 rep = http_json("POST", f"{self.cfg['SUB_API']}/api/agent/report", self.cfg["PUSH_TOKEN"], {
                     "source_id": self.cfg["SOURCE_ID"],
-                    "host": socket.gethostname(),
+                    "host": self.cfg.get("NODE_NAME") or socket.gethostname(),
+                    "pool": self.cfg.get("NODE_POOL", "corp"),
                     "version": VERSION,
                     "synced_users": len(users),
                     "throttled_users": len(throttled_now),
                     "stats": stats_list,
+                    "nic": dict(self.pending_nic) if self.pending_nic["iface"] else None,
                 })
                 self.pending_stats.clear()
+                self.pending_nic["rx"] = 0
+                self.pending_nic["tx"] = 0
                 server_thr = {int(k): v for k, v in (rep.get("throttled") or {}).items()}
                 for u in users:
                     if u["token_id"] in server_thr:

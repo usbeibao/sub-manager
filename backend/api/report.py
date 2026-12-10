@@ -74,10 +74,13 @@ def report():
         by_region[r] = by_region.get(r, 0) + 1
 
     # 一句话摘要(daily.py 直接用)
+    servers = models.list_server_billing()
+    server_warns = [{"host": s["host"], "usage_pct": s["usage_pct"], "days_left": s["days_left"]} for s in servers if s["status"] in ("warn", "danger")]
     warns = []
-    if expired:   warns.append(f"{len(expired)}个已过期")
-    if expiring:  warns.append(f"{len(expiring)}个即将到期")
-    if ip_over:   warns.append(f"{len(ip_over)}个IP超限")
+    if expired:      warns.append(f"{len(expired)}个已过期")
+    if expiring:     warns.append(f"{len(expiring)}个即将到期")
+    if ip_over:      warns.append(f"{len(ip_over)}个IP超限")
+    if server_warns: warns.append(f"{len(server_warns)}台机房流量预警")
     if warns:
         summary = f"{len(toks)}个token, {len(nodes)}个节点; ⚠ " + ", ".join(warns)
     else:
@@ -92,6 +95,7 @@ def report():
             "expiring": expiring,
             "ip_over": ip_over,
         },
+        "servers": {"total": len(servers), "warnings": server_warns},
         "nodes": {
             "total": len(nodes),
             "enabled": sum(bool(n["enabled"] and n.get("source_active", 1)) for n in nodes),

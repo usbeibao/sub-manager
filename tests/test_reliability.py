@@ -621,6 +621,84 @@ class BackendTests(unittest.TestCase):
         sub_agent.run_selftest()
 
 
+
+    def test_p11_server_monthly_billing_cycle_calibration_and_nic_delta(self):
+        sys.path.insert(0, str(ROOT))
+        import sub_agent
+
+        # 1. 跨月与月底 31 号小月自动对齐周期算法测试
+        self.assertEqual(models.compute_billing_window("2026-12-10", 15), ("2026-11-15", "2026-12-15", 5))
+        self.assertEqual(models.compute_billing_window("2026-12-15", 15), ("2026-12-15", "2027-01-15", 31))
+        self.assertEqual(models.compute_billing_window("2026-03-01", 31), ("2026-02-28", "2026-03-31", 30))
+
+        # 2. sub_agent 物理网卡 /proc/net/dev 增量采样测试 (首轮基线0增量 + 正常累加 + 重启归零防负数)
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            p_route = td_p / "route"
+            p_dev = td_p / "dev"
+            st_file = td_p / "nic_state.json"
+            p_route.write_text("Iface\tDestination\tGateway\tFlags\nens18\t00000000\t010011AC\t0003\n", encoding="utf-8")
+            p_dev.write_text(
+                "Inter-|   Receive                                                |  Transmit\n"
+                " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n"
+                "  ens18: 500000000 100 0 0 0 0 0 0 800000000 100 0 0 0 0 0 0\n",
+                encoding="utf-8",
+            )
+            tracker = sub_agent.NicDeltaTracker(st_file, proc_route=p_route, proc_dev=p_dev)
+            # 首次采样只建立基线，不把历史 1.3GB 灌入今日
+            d0 = tracker.sample_delta()
+            self.assertEqual(d0, {"iface": "ens18", "rx": 0, "tx": 0})
+            # 网卡收发各涨 100MB / 200MB
+            p_dev.write_text(
+                "H1\nH2\n  ens18: 604857600 200 0 0 0 0 0 0 1009715200 200 0 0 0 0 0 0\n",
+                encoding="utf-8",
+            )
+            d1 = tracker.sample_delta()
+            self.assertEqual(d1, {"iface": "ens18", "rx": 104857600, "tx": 209715200})
+            # 模拟服务器重启后 /proc/net/dev 归零并新跑了 50MB
+            p_dev.write_text(
+                "H1\nH2\n  ens18: 52428800 50 0 0 0 0 0 0 52428800 50 0 0 0 0 0 0\n",
+                encoding="utf-8",
+            )
+            d2 = tracker.sample_delta()
+            self.assertEqual(d2, {"iface": "ens18", "rx": 52428800, "tx": 52428800})
+
+        # 3. 面板机房账单配置、中途校准、计费方向切换与早报预警联动
+        hdr = {"Authorization": "Bearer test-push-only"}
+        r_cfg = self.client.put("/api/admin/servers/billing/tff-sjc-1", json={
+            "label": "圣何塞1号",
+            "pool": "corp",
+            "billing_day": 15,
+            "monthly_quota_gb": 1000,
+            "billing_mode": "both",
+            "warn_pct": 80,
+            "sync_used_gb": 810,  # 校准机房后台当前已跑 810 GB -> 超过 80% 触发预警
+        })
+        self.assertEqual(r_cfg.status_code, 200)
+        srv = r_cfg.json["server"]
+        self.assertEqual(srv["status"], "warn")
+        self.assertAlmostEqual(srv["usage_pct"], 81.0, places=1)
+
+        # Agent 上报网卡新增 rx=4GB, tx=6GB (双向合计 +10GB -> 820GB)
+        GiB = 1024 ** 3
+        self.client.post("/api/agent/report", headers=hdr, json={
+            "source_id": "tff-sjc-1:xray-new",
+            "host": "tff-sjc-1",
+            "pool": "corp",
+            "version": "3.1",
+            "nic": {"iface": "ens18", "rx": 4 * GiB, "tx": 6 * GiB},
+            "stats": [],
+        })
+        s_after = self.client.get("/api/admin/servers/billing?pool=corp").json["servers"][0]
+        self.assertEqual(s_after["nic_name"], "ens18")
+        self.assertAlmostEqual(s_after["used_bytes"] / GiB, 820.0, places=1)
+
+        # 验证 /api/report 早报接口包含机房流量预警提示
+        rep_daily = self.client.get("/api/report", headers={"Authorization": "Bearer test-report-only"}).json
+        self.assertIn("机房流量预警", rep_daily["summary"])
+        self.assertEqual(len(rep_daily["servers"]["warnings"]), 1)
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
