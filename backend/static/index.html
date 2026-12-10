@@ -108,147 +108,99 @@
   } catch (e) {}
 })();
 </script>
-<script src="vendor/vue.global.prod.js?v=3.5.13"></script>
-<script src="vendor/qrcode.js?v=1.0" defer></script>
+<script src="/vendor/vue.global.prod.js?v=3.5.13"></script>
+<script src="/vendor/qrcode.js?v=1.0" defer></script>
+<script>
+window.addEventListener('error', function(e){
+  var app = document.getElementById('app');
+  if(app && app.hasAttribute('v-cloak')){
+    app.removeAttribute('v-cloak');
+    app.innerHTML = '<div style="padding:32px;font-family:monospace;color:#ef4444">前端加载异常: ' + (e.message || '请按 Ctrl+F5 强制刷新') + '</div>';
+  }
+});
+</script>
 <style>
   :root {
     --bg: #090d16;
-    --bg-elev: #111827;
-    --bg-subtle: rgba(255, 255, 255, 0.05);
-    --panel: rgba(17, 24, 39, 0.80);
-    --panel-solid: #111827;
+    --bg-elev: #0f1626;
+    --panel: rgba(20, 27, 45, 0.76);
+    --panel-solid: #141b2d;
     --border: rgba(148, 163, 184, 0.16);
     --border2: rgba(148, 163, 184, 0.09);
-    --fg: #f1f5f9;
-    --fg-sec: #cbd5e1;
+    --fg: #eef2ff;
     --muted: #8b9bb4;
     --danger: #ef4444;
-    --danger-bg: rgba(239, 68, 68, 0.13);
+    --danger-bg: rgba(239, 68, 68, 0.12);
     --warn: #f59e0b;
-    --warn-bg: rgba(245, 158, 11, 0.15);
-    --hover: rgba(255, 255, 255, 0.045);
-    --shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.35);
-    --sans: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --warn-bg: rgba(245, 158, 11, 0.14);
+    --hover: rgba(255, 255, 255, 0.04);
+    --shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     --mono: "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
     --accent: #10b981;
     --accent2: #0ea5e9;
     --accent-soft: rgba(16, 185, 129, 0.14);
-    --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 65%, #0284c7 100%);
-    --aurora:
-      radial-gradient(55% 360px at 15% -5%, rgba(16, 185, 129, 0.17), transparent 70%),
-      radial-gradient(50% 340px at 85% -5%, rgba(14, 165, 233, 0.13), transparent 70%);
+    --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 55%, #0ea5e9 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(16, 185, 129, 0.18), rgba(14, 165, 233, 0.06) 55%, transparent 100%);
   }
 
   :root[data-accent="ocean"] {
-    --accent: #3b82f6; --accent2: #8b5cf6;
+    --accent: #3b82f6;
+    --accent2: #8b5cf6;
     --accent-soft: rgba(59, 130, 246, 0.15);
-    --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #7c3aed 100%);
-    --aurora:
-      radial-gradient(55% 360px at 15% -5%, rgba(59, 130, 246, 0.20), transparent 70%),
-      radial-gradient(50% 340px at 85% -5%, rgba(139, 92, 246, 0.14), transparent 70%);
+    --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #8b5cf6 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(59, 130, 246, 0.22), rgba(139, 92, 246, 0.08) 55%, transparent 100%);
   }
 
   :root[data-accent="amber"] {
-    --accent: #f59e0b; --accent2: #ea580c;
+    --accent: #f59e0b;
+    --accent2: #ea580c;
     --accent-soft: rgba(245, 158, 11, 0.15);
-    --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #ea580c 100%);
-    --aurora:
-      radial-gradient(55% 360px at 15% -5%, rgba(245, 158, 11, 0.18), transparent 70%),
-      radial-gradient(50% 340px at 85% -5%, rgba(234, 88, 12, 0.12), transparent 70%);
+    --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 55%, #ea580c 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(245, 158, 11, 0.20), rgba(234, 88, 12, 0.07) 55%, transparent 100%);
   }
 
   :root[data-accent="neon"] {
-    --accent: #ec4899; --accent2: #8b5cf6;
+    --accent: #ec4899;
+    --accent2: #8b5cf6;
     --accent-soft: rgba(236, 72, 153, 0.15);
-    --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 55%, #7c3aed 100%);
-    --aurora:
-      radial-gradient(55% 360px at 15% -5%, rgba(236, 72, 153, 0.18), transparent 70%),
-      radial-gradient(50% 340px at 85% -5%, rgba(139, 92, 246, 0.14), transparent 70%);
+    --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 50%, #8b5cf6 100%);
+    --aurora: radial-gradient(70% 50% at 50% -8%, rgba(236, 72, 153, 0.20), rgba(139, 92, 246, 0.08) 55%, transparent 100%);
   }
 
   :root[data-theme="light"] {
-    --bg: #f3f6fb;
+    --bg: #f4f7fb;
     --bg-elev: #ffffff;
-    --bg-subtle: #eef2f8;
-    --panel: rgba(255, 255, 255, 0.90);
+    --panel: rgba(255, 255, 255, 0.86);
     --panel-solid: #ffffff;
-    --border: rgba(15, 23, 42, 0.10);
-    --border2: rgba(15, 23, 42, 0.055);
+    --border: rgba(15, 23, 42, 0.11);
+    --border2: rgba(15, 23, 42, 0.06);
     --fg: #0f172a;
-    --fg-sec: #334155;
     --muted: #64748b;
     --danger: #dc2626;
     --danger-bg: rgba(220, 38, 38, 0.09);
     --warn: #d97706;
     --warn-bg: rgba(217, 119, 6, 0.11);
-    --hover: #f8fafc;
-    --shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 8px 24px rgba(15, 23, 42, 0.04);
-    --accent: #059669;
-    --accent2: #0284c7;
-    --accent-soft: rgba(5, 150, 105, 0.10);
-    --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 65%, #0284c7 100%);
-    --aurora:
-      radial-gradient(55% 320px at 12% 0%, rgba(16, 185, 129, 0.10), transparent 70%),
-      radial-gradient(50% 300px at 88% 0%, rgba(14, 165, 233, 0.09), transparent 70%);
-  }
-  :root[data-theme="light"][data-accent="ocean"] {
-    --accent: #2563eb; --accent2: #7c3aed; --accent-soft: rgba(37, 99, 235, 0.10);
-    --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #7c3aed 100%);
-    --aurora:
-      radial-gradient(55% 320px at 12% 0%, rgba(59, 130, 246, 0.12), transparent 70%),
-      radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
-  }
-  :root[data-theme="light"][data-accent="amber"] {
-    --accent: #d97706; --accent2: #ea580c; --accent-soft: rgba(217, 119, 6, 0.11);
-    --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #ea580c 100%);
-    --aurora:
-      radial-gradient(55% 320px at 12% 0%, rgba(245, 158, 11, 0.12), transparent 70%),
-      radial-gradient(50% 300px at 88% 0%, rgba(234, 88, 12, 0.08), transparent 70%);
-  }
-  :root[data-theme="light"][data-accent="neon"] {
-    --accent: #db2777; --accent2: #7c3aed; --accent-soft: rgba(219, 39, 119, 0.10);
-    --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 55%, #7c3aed 100%);
-    --aurora:
-      radial-gradient(55% 320px at 12% 0%, rgba(236, 72, 153, 0.11), transparent 70%),
-      radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
+    --hover: rgba(15, 23, 42, 0.035);
+    --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
   }
 
   @media (prefers-color-scheme: light) {
     :root:not([data-theme="dark"]):not([data-theme="light"]) {
-      --bg: #f3f6fb; --bg-elev: #ffffff; --bg-subtle: #eef2f8;
-      --panel: rgba(255, 255, 255, 0.90); --panel-solid: #ffffff;
-      --border: rgba(15, 23, 42, 0.10); --border2: rgba(15, 23, 42, 0.055);
-      --fg: #0f172a; --fg-sec: #334155; --muted: #64748b;
-      --danger: #dc2626; --danger-bg: rgba(220, 38, 38, 0.09);
-      --warn: #d97706; --warn-bg: rgba(217, 119, 6, 0.11);
-      --hover: #f8fafc;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 8px 24px rgba(15, 23, 42, 0.04);
-      --accent: #059669; --accent2: #0284c7; --accent-soft: rgba(5, 150, 105, 0.10);
-      --accent-grad: linear-gradient(135deg, #10b981 0%, #059669 65%, #0284c7 100%);
-      --aurora:
-        radial-gradient(55% 320px at 12% 0%, rgba(16, 185, 129, 0.10), transparent 70%),
-        radial-gradient(50% 300px at 88% 0%, rgba(14, 165, 233, 0.09), transparent 70%);
-    }
-    :root:not([data-theme="dark"]):not([data-theme="light"])[data-accent="ocean"] {
-      --accent: #2563eb; --accent2: #7c3aed; --accent-soft: rgba(37, 99, 235, 0.10);
-      --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 60%, #7c3aed 100%);
-      --aurora:
-        radial-gradient(55% 320px at 12% 0%, rgba(59, 130, 246, 0.12), transparent 70%),
-        radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
-    }
-    :root:not([data-theme="dark"]):not([data-theme="light"])[data-accent="amber"] {
-      --accent: #d97706; --accent2: #ea580c; --accent-soft: rgba(217, 119, 6, 0.11);
-      --accent-grad: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #ea580c 100%);
-      --aurora:
-        radial-gradient(55% 320px at 12% 0%, rgba(245, 158, 11, 0.12), transparent 70%),
-        radial-gradient(50% 300px at 88% 0%, rgba(234, 88, 12, 0.08), transparent 70%);
-    }
-    :root:not([data-theme="dark"]):not([data-theme="light"])[data-accent="neon"] {
-      --accent: #db2777; --accent2: #7c3aed; --accent-soft: rgba(219, 39, 119, 0.10);
-      --accent-grad: linear-gradient(135deg, #ec4899 0%, #db2777 55%, #7c3aed 100%);
-      --aurora:
-        radial-gradient(55% 320px at 12% 0%, rgba(236, 72, 153, 0.11), transparent 70%),
-        radial-gradient(50% 300px at 88% 0%, rgba(139, 92, 246, 0.09), transparent 70%);
+      --bg: #f4f7fb;
+      --bg-elev: #ffffff;
+      --panel: rgba(255, 255, 255, 0.86);
+      --panel-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.11);
+      --border2: rgba(15, 23, 42, 0.06);
+      --fg: #0f172a;
+      --muted: #64748b;
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.09);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.11);
+      --hover: rgba(15, 23, 42, 0.035);
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
     }
   }
 
@@ -256,9 +208,11 @@
   [v-cloak] { display: none !important; }
   .skel-list { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
   .skel {
-    height: 44px; border-radius: 10px;
+    height: 44px;
+    border-radius: 10px;
     background: linear-gradient(90deg, var(--border2) 25%, var(--hover) 50%, var(--border2) 75%);
-    background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite;
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
   }
   @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
   html { -webkit-text-size-adjust: 100%; }
@@ -266,102 +220,777 @@
     background-color: var(--bg);
     background-image: var(--aurora);
     background-repeat: no-repeat;
+    background-attachment: fixed;
     color: var(--fg);
     font-family: var(--sans);
     font-size: 13.5px;
     line-height: 1.55;
     min-height: 100vh;
     padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    transition: background-color .25s, color .25s;
   }
 
   a { color: var(--accent); text-decoration: none; }
   .mono { font-family: var(--mono); }
   .muted { color: var(--muted); }
 
-  /* 统一所有线性 SVG 容器描边规范 (彻底杜绝黑块与 0px 塌缩) */
-  .ico, .stat-ico, .search-ico, .title-ico {
-    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  }
-  .ico { width: 15px; height: 15px; }
-  .search-ico { width: 15px; height: 15px; }
-  .ico svg, .stat-ico svg, .search-ico svg, .title-ico svg {
-    width: 100%; height: 100%;
-    stroke: currentColor; stroke-width: 1.9;
-    fill: none; stroke-linecap: round; stroke-linejoin: round;
-  }
-
-  /* 顶栏玻璃双层架构 */
+  /* 顶栏 Cinema Glass 双层结构 */
   .site-header {
-    position: sticky; top: 0; z-index: 35;
+    position: sticky;
+    top: 0;
+    z-index: 35;
     background: var(--panel);
-    backdrop-filter: blur(18px) saturate(160%);
-    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
     border-bottom: 1px solid var(--border);
     margin-bottom: 20px;
   }
   .header-inner {
-    max-width: 1220px; margin: 0 auto; padding: 11px 18px;
-    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 12px 18px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
   }
-  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
-  .brand-logo { display: inline-flex; flex-shrink: 0; filter: drop-shadow(0 3px 8px var(--accent-soft)); }
-  .brand-title { font-size: 16.5px; font-weight: 700; letter-spacing: -0.3px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-  .brand-sub { font-size: 11.5px; color: var(--muted); }
-
-  /* 空间切换胶囊：激活态采用主题渐变锚定，一目了然 */
-  .pool-switch {
-    display: inline-flex; align-items: center; height: 34px; padding: 3px;
-    border-radius: 10px; background: var(--bg-subtle); border: 1px solid var(--border); gap: 3px;
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
   }
-  .pool-btn {
-    height: 26px; padding: 0 11px; border: none; border-radius: 7px;
-    background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; gap: 5px;
+  .brand-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
   }
-  .pool-btn:hover { transform: none; color: var(--fg); background: transparent; border-color: transparent; }
-  .pool-btn.active {
-    background: var(--accent-grad); color: #fff;
-    box-shadow: 0 2px 8px var(--accent-soft);
+  .brand-sub {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 500;
   }
-  .pool-btn.active .ico { color: #fff; }
-
-  /* 第二行多彩语义轻胶囊工具条 */
-  .nav-strip-wrap { border-top: 1px solid var(--border2); background: color-mix(in srgb, var(--bg-subtle) 50%, transparent); }
+  .nav-strip-wrap {
+    border-top: 1px solid var(--border2);
+  }
   .nav-strip {
-    max-width: 1220px; margin: 0 auto; padding: 7px 18px;
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    overflow-x: auto; scrollbar-width: none;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 8px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .nav-strip::-webkit-scrollbar { display: none; }
-  .nav-tools { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
-  .nav-sep { width: 1px; height: 18px; background: var(--border); margin: 0 3px; flex-shrink: 0; }
-  button.nav-btn {
-    height: 31px; padding: 0 11px; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--bg-elev);
-    color: var(--fg-sec); font-size: 12.5px; font-weight: 600; gap: 6px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  .nav-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
   }
-  button.nav-btn:hover {
-    border-color: var(--accent); color: var(--fg); transform: translateY(-1px);
-    box-shadow: 0 3px 10px var(--accent-soft);
+
+  /* 服务器机房月流量进度条卡片 */
+  .srv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .srv-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .srv-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border2);
+    overflow: hidden;
+    margin: 9px 0 7px;
+  }
+  .srv-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent-grad);
+    transition: width .3s;
+  }
+  .srv-fill.warn { background: linear-gradient(90deg, #f59e0b, #ea580c); }
+  .srv-fill.danger { background: linear-gradient(90deg, #ef4444, #dc2626); }
+
+  /* 个人 / 企业双空间切换胶囊 */
+  .pool-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    gap: 3px;
+  }
+  .pool-btn {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .pool-btn:hover { transform: none; color: var(--fg); }
+  .pool-btn.active {
+    background: var(--accent-grad);
+    color: #fff;
+    box-shadow: 0 2px 10px var(--accent-soft);
+  }
+
+  /* 单按钮循环主题色指示点 (对齐 search 交互) */
+  .accent-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent-grad);
+    box-shadow: 0 0 8px var(--accent);
+    flex-shrink: 0;
+  }
+
+  /* 主容器与 Bento 统计栏 */
+  .container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 18px;
+  }
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+  .stat-label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .stat-val {
+    font-size: 22px;
+    font-weight: 700;
+    margin-top: 4px;
+    font-family: var(--mono);
+    letter-spacing: -0.5px;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .stat-sub { font-size: 11.5px; color: var(--muted); font-family: var(--sans); font-weight: 500; }
+  .stat-ok { color: var(--accent); }
+  .stat-warn { color: var(--warn); }
+
+  /* 玻璃面板 */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+  .panel-hd {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  h2 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+
+  /* 按钮与统一控件标尺 (46px 主操作 / 36px 紧凑控件) */
+  button, .btn-link {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--fg);
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: border-color .15s, transform .12s, filter .15s, background .15s;
+  }
+  button:hover, .btn-link:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  button:active { transform: translateY(0); }
+  button:disabled { opacity: .48; cursor: not-allowed; transform: none; }
+  button.primary, .btn-link.primary {
+    background: var(--accent-grad);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 4px 14px var(--accent-soft);
+  }
+  button.primary:hover, .btn-link.primary:hover { filter: brightness(1.08); }
+  button.soft {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  button.danger {
+    color: var(--danger);
+    background: transparent;
+    border-color: var(--border);
+  }
+  button.danger:hover {
+    background: var(--danger-bg);
+    border-color: var(--danger);
+  }
+  button.sm, .btn-link.sm {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+  button.lg {
+    height: 46px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+
+  /* 表单控件 (剥离全局左缩进污染，统一 38px / 主搜索 46px) */
+  input, select, textarea {
+    font-family: var(--sans);
+    font-size: 13px;
+    background: var(--bg-elev);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 12px;
+    height: 38px;
+    outline: none;
+    width: 100%;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  textarea {
+    height: auto;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  input[type="file"] {
+    height: auto;
+    padding: 8px;
+  }
+  label {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    margin-bottom: 5px;
+    margin-top: 10px;
+  }
+
+  /* 搜索过滤框 */
+  .search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 210px;
+    max-width: 340px;
+  }
+  .search-wrap input {
+    height: 36px;
+    padding-left: 32px;
+    padding-right: 28px;
+  }
+  .search-ico {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 13px;
+    pointer-events: none;
+  }
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 22px;
+    width: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 50%;
+  }
+
+  /* 徽章与协议胶囊 (全部走 CSS 类，禁内联颜色) */
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--border2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .badge.warn   { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  .badge.danger { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--mono);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--border2);
+  }
+  .tag.reality   { color: #10b981; border-color: rgba(16, 185, 129, .35); background: rgba(16, 185, 129, .1); }
+  .tag.hysteria2, .tag.hy2 { color: #a855f7; border-color: rgba(168, 85, 247, .35); background: rgba(168, 85, 247, .1); }
+  .tag.tuic      { color: #38bdf8; border-color: rgba(56, 189, 248, .35); background: rgba(56, 189, 248, .1); }
+  .tag.vmess, .tag.vless, .tag.trojan, .tag.shadowsocks, .tag.ss {
+    color: var(--fg);
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 6px;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .dot.on { background: var(--accent); }
+  .dot.on::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    opacity: .55;
+    animation: pulse 2.2s ease-out infinite;
+  }
+  .dot.off { background: #64748b; }
+  @keyframes pulse { 0% { transform: scale(.85); opacity: .65; } 100% { transform: scale(2.1); opacity: 0; } }
+
+  /* 表格基础 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11.5px;
+    letter-spacing: 0.3px;
+  }
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border2);
+    vertical-align: middle;
+  }
+  tbody tr:hover td { background: var(--hover); }
+
+  .region-row td {
+    background: var(--border2);
+    user-select: none;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .region-row:hover td { background: var(--border) !important; }
+  .chevron {
+    font-size: 10px;
+    color: var(--muted);
+    transition: transform .2s;
+    display: inline-block;
+    margin-right: 6px;
+  }
+  .chevron.open { transform: rotate(90deg); }
+
+  .copy-pill {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 12.5px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: filter .15s;
+  }
+  .copy-pill:hover { filter: brightness(1.1); }
+  .copy-link {
+    cursor: pointer;
+    color: var(--fg);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+  }
+  .copy-link:hover { border-color: var(--accent); color: var(--accent); }
+
+  .sublink {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    word-break: break-all;
+    background: var(--bg-elev);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  /* 登录卡片 */
+  .login-wrap {
+    min-height: 82vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px;
+  }
+  .login-box {
+    width: 100%;
+    max-width: 380px;
+    padding: 28px 24px;
+  }
+  .login-box input { height: 46px; font-size: 15px; }
+
+  /* 桌面端列宽精细对齐 */
+  @media (min-width: 761px) {
+    .nodes-table { table-layout: fixed; width: 100%; }
+    .nodes-table col:nth-child(1) { width: 40px; }
+    .nodes-table col:nth-child(2) { width: 27%; }
+    .nodes-table col:nth-child(3) { width: 11%; }
+    .nodes-table col:nth-child(4) { width: 25%; }
+    .nodes-table col:nth-child(5) { width: 9%; }
+    .nodes-table col:nth-child(6) { width: auto; }
+    .nodes-table td:nth-child(4) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nodes-table td:nth-child(6) .row { justify-content: flex-end; flex-wrap: nowrap; }
+
+    .token-table { table-layout: fixed; width: 100%; }
+    .token-table col:nth-child(1) { width: 36px; }
+    .token-table col:nth-child(2) { width: 20%; }
+    .token-table col:nth-child(3) { width: 36%; }
+    .token-table col:nth-child(4) { width: 14%; }
+    .token-table col:nth-child(5) { width: 30%; }
+    .token-table td:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .token-table td:nth-child(5) .row { justify-content: flex-end; flex-wrap: nowrap; }
+  }
+
+  /* 弹窗与移动端 Bottom Sheet */
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 7, 18, 0.68);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    padding: 16px;
+    animation: fadein .16s ease;
+  }
+  .modal {
+    background: var(--panel-solid);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    width: min(600px, 100%);
+    max-height: 88vh;
+    overflow-y: auto;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    animation: slideup .2s cubic-bezier(.16, 1, .3, 1);
+  }
+  .modal.lg { width: min(880px, 100%); }
+  .sheet-grip {
+    display: none;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 0 auto 12px;
+  }
+
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideup { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+  .toast {
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent-grad);
+    color: #fff;
+    font-weight: 600;
+    padding: 10px 20px;
+    border-radius: 999px;
+    font-size: 13px;
+    z-index: 99;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    white-space: nowrap;
+  }
+  .toast.err { background: var(--danger); }
+
+  /* ================= 移动端满血响应式适配 (<= 760px) ================= */
+  @media (max-width: 760px) {
+    /* 铁律: 强制 16px 字号根治 iOS Safari 点击输入框自动放大视口 */
+    input, select, textarea { font-size: 16px !important; }
+    textarea { font-size: 13px !important; }
+
+    .header-inner { padding: 10px 12px; gap: 8px; }
+    .brand { flex: 1; min-width: 0; gap: 8px; }
+    .brand-title { font-size: 15.5px; gap: 6px; min-width: 0; }
+    .brand-en, .brand-sub, .kbd-hint { display: none; }
+    .header-actions { gap: 6px; flex-shrink: 0; }
+    .header-actions button.sm { padding: 0 9px; height: 32px; font-size: 12px; }
+    .nav-strip { padding: 8px 12px; overflow: visible; }
+    .nav-tools {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .nav-tools button.sm { width: 100%; height: 34px; padding: 0 6px; font-size: 12px; }
+    .node-ops {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    .node-ops button.sm { width: 100%; height: 34px; }
+    .container { padding: 0 12px; }
+    .bento-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-card { padding: 12px 14px; border-radius: 12px; }
+    .stat-val { font-size: 19px; }
+
+    .panel { padding: 14px; border-radius: 14px; }
+    .panel-hd { flex-direction: column; align-items: stretch; gap: 10px; }
+    .search-wrap { max-width: 100%; width: 100%; }
+    .grid2, .grid3 { grid-template-columns: 1fr; gap: 8px; }
+
+    /* 弹窗自动切换为 iOS 底部抽屉 Bottom Sheet */
+    .modal-bg {
+      align-items: flex-end;
+      padding: 0;
+    }
+    .modal, .modal.lg {
+      width: 100%;
+      max-height: 91vh;
+      border-radius: 20px 20px 0 0;
+      border-bottom: none;
+      padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
+    }
+    .sheet-grip { display: block; }
+
+    /* 节点表 -> 原生结构化卡片 */
+    .nodes-table, .nodes-table tbody, .nodes-table tr, .nodes-table td { display: block; width: 100%; }
+    .nodes-table thead { display: none; }
+    .nodes-table tr.region-row {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      margin: 12px 0 8px;
+      background: var(--border2);
+    }
+    .nodes-table tr.region-row td { border: 0; background: transparent !important; padding: 10px; }
+    .nodes-table tr.region-row td:first-child { width: 40px; flex: 0 0 40px; display: flex; justify-content: center; }
+    .nodes-table tr.region-row td[colspan] { flex: 1; padding-left: 2px; }
+
+    .nodes-table tr.node-item {
+      position: relative;
+      margin: 0 0 10px;
+      padding: 12px 12px 12px 40px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-elev);
+    }
+    .nodes-table tr.node-item td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 0;
+      padding: 4px 0;
+      word-break: break-all;
+    }
+    .nodes-table tr.node-item td:first-child {
+      position: absolute;
+      left: 12px;
+      top: 14px;
+      width: auto;
+      padding: 0;
+    }
+    .nodes-table tr.node-item td.cell-name {
+      display: block;
+      font-weight: 700;
+      font-size: 14px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--border2);
+      margin-bottom: 4px;
+    }
+    .nodes-table tr.node-item td[data-label]::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      flex-shrink: 0;
+      margin-right: 10px;
+    }
+    .nodes-table tr.node-item td.cell-ops {
+      justify-content: flex-end;
+      padding-top: 8px;
+      margin-top: 6px;
+      border-top: 1px solid var(--border2);
+    }
+
+    /* 令牌表 -> 移动端高触控卡片 */
+    .token-table, .token-table tbody, .token-table tr, .token-table td { display: block; width: 100%; }
+    .token-table thead { display: none; }
+    .token-table tr.tok-item {
+      position: relative;
+      margin: 0 0 12px;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      background: var(--bg-elev);
+    }
+    .token-table tr.tok-item td { border: 0; padding: 5px 0; }
+    .token-table tr.tok-item td:first-child { display: none; }
+    .token-table tr.tok-item td.tok-name {
+      font-size: 15px;
+      font-weight: 700;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border2);
+      margin-bottom: 6px;
+    }
+    .token-table tr.tok-item td.tok-links {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 0;
+    }
+    .token-table tr.tok-item td.tok-links .copy-pill {
+      flex: 1;
+      justify-content: center;
+      height: 36px;
+    }
+    .token-table tr.tok-item td.tok-hits {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+    .token-table tr.tok-item td.tok-hits::before {
+      content: '访问统计';
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .token-table tr.tok-item td.tok-ops {
+      margin-top: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border2);
+    }
+    .token-table tr.tok-item td.tok-ops .row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+  }
+
+  /* === v3.4 Golden Balance UI Enhancements === */
+  :root[data-theme="light"] {
+    --bg: #f4f7fb;
+    --aurora:
+      radial-gradient(52% 300px at 12% 0%, rgba(16, 185, 129, 0.09), transparent 70%),
+      radial-gradient(48% 280px at 88% 0%, rgba(14, 165, 233, 0.08), transparent 70%);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]):not([data-theme="light"]) {
+      --bg: #f4f7fb;
+      --aurora:
+        radial-gradient(52% 300px at 12% 0%, rgba(16, 185, 129, 0.09), transparent 70%),
+        radial-gradient(48% 280px at 88% 0%, rgba(14, 165, 233, 0.08), transparent 70%);
+    }
+  }
+
+  .ico, .stat-ico, .search-ico, .title-ico {
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .ico, .search-ico { width: 15px; height: 15px; }
+  .ico svg, .stat-ico svg, .search-ico svg, .title-ico svg {
+    width: 100%; height: 100%; stroke: currentColor; stroke-width: 1.9;
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  .pool-btn { gap: 5px; }
+  .nav-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
+  .nav-tools button.nav-btn {
+    height: 32px; padding: 0 11px; border-radius: 8px;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    font-weight: 600; gap: 6px;
   }
   .ic-emerald { color: #10b981; }
   .ic-blue    { color: #3b82f6; }
-  .ic-violet  { color: #8b5cf6; }
   .ic-cyan    { color: #06b6d4; }
-  .ic-amber   { color: #f59e0b; }
+  .ic-violet  { color: #8b5cf6; }
   .ic-rose    { color: #ec4899; }
+  .ic-amber   { color: #f59e0b; }
   .ic-slate   { color: #64748b; }
 
-  .accent-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-grad); box-shadow: 0 0 8px var(--accent); flex-shrink: 0; }
-
-  /* Bento 4 色语义微光卡片 */
-  .container { max-width: 1220px; margin: 0 auto; padding: 0 18px; }
-  .bento-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-  .stat-card {
-    position: relative; overflow: hidden;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-    padding: 15px 16px; box-shadow: var(--shadow);
-  }
+  .stat-card { position: relative; overflow: hidden; }
   .stat-card::before {
     content: ''; position: absolute; left: 0; top: 0; right: 0; height: 3px;
     background: var(--card-c, var(--accent)); opacity: 0.85;
@@ -371,264 +1000,52 @@
   .stat-card.sc-violet  { --card-c: #8b5cf6; --card-bg: rgba(139, 92, 246, 0.12); }
   .stat-card.sc-teal    { --card-c: #0d9488; --card-bg: rgba(13, 148, 136, 0.12); }
   .stat-card.sc-amber   { --card-c: #f59e0b; --card-bg: rgba(245, 158, 11, 0.14); }
-  .stat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .stat-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .stat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .stat-ico {
-    width: 32px; height: 32px; padding: 7px; border-radius: 9px;
+    width: 31px; height: 31px; padding: 6.5px; border-radius: 9px;
     background: var(--card-bg, var(--accent-soft)); color: var(--card-c, var(--accent));
   }
-  .stat-val {
-    font-size: 23px; font-weight: 700; font-family: var(--mono);
-    letter-spacing: -0.6px; display: flex; align-items: center; gap: 8px; line-height: 1.2;
-  }
-  .stat-sub { font-size: 12px; color: var(--muted); font-family: var(--sans); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
-  .stat-ok { color: var(--accent); }
-  .stat-warn { color: var(--warn); }
   .mini-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--muted); flex-shrink: 0; }
   .mini-dot.ok { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18); }
-  .mini-dot.warn { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.20); }
 
-  /* 机房月流量卡片条 */
-  .srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .srv-card { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 13px 16px; box-shadow: var(--shadow); }
-  .srv-bar { height: 7px; border-radius: 999px; background: var(--bg-subtle); overflow: hidden; margin: 9px 0 7px; }
-  .srv-fill { height: 100%; border-radius: 999px; background: var(--accent-grad); transition: width .3s; }
-  .srv-fill.warn { background: linear-gradient(90deg, #f59e0b, #ea580c); }
-  .srv-fill.danger { background: linear-gradient(90deg, #ef4444, #dc2626); }
-
-  /* 主面板与彩色标题锚点 */
-  .panel {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 15px;
-    padding: 18px 20px; margin-bottom: 16px; box-shadow: var(--shadow);
-  }
-  .panel-hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-  h2 { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; display: flex; align-items: center; gap: 8px; }
   .title-ico {
-    width: 28px; height: 28px; padding: 6px; border-radius: 8px;
+    width: 27px; height: 27px; padding: 5.5px; border-radius: 8px;
     background: var(--accent-soft); color: var(--accent);
   }
   .empty-box {
-    border: 1px dashed var(--border); border-radius: 12px; background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
-    padding: 28px 16px; text-align: center; color: var(--muted); font-size: 13px;
+    border: 1px dashed var(--border); border-radius: 12px;
+    background: var(--border2); padding: 26px 16px;
+    text-align: center; color: var(--muted); font-size: 13px;
   }
 
-  /* Windows 专属彩色地区微徽章 (解决 Windows 国旗变黑字粘连问题) */
   .reg-code {
     display: inline-flex; align-items: center; justify-content: center;
     font-family: var(--mono); font-size: 10.5px; font-weight: 700; line-height: 1;
     padding: 2px 5px; border-radius: 5px; margin-right: 5px;
     background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.22);
-    flex-shrink: 0;
   }
   .reg-code[data-r="jp"], .reg-code[data-r="hk"], .reg-code[data-r="tw"] { background: rgba(236, 72, 153, 0.11); color: #db2777; border-color: rgba(236, 72, 153, 0.22); }
-  .reg-code[data-r="us"], .reg-code[data-r="uk"], .reg-code[data-r="au"], .reg-code[data-r="nz"] { background: rgba(37, 99, 235, 0.11); color: #2563eb; border-color: rgba(37, 99, 235, 0.22); }
   .reg-code[data-r="sg"], .reg-code[data-r="it"] { background: rgba(16, 185, 129, 0.12); color: #059669; border-color: rgba(16, 185, 129, 0.24); }
   .reg-code[data-r="de"], .reg-code[data-r="kr"] { background: rgba(139, 92, 246, 0.12); color: #7c3aed; border-color: rgba(139, 92, 246, 0.24); }
 
-  /* 弹窗交互式胶囊芯片选择器 (替代干瘪裸复选框) */
   .chip-box {
-    display: flex; flex-wrap: wrap; gap: 8px; padding: 11px;
-    border: 1px solid var(--border); border-radius: 11px; background: var(--bg-subtle);
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 10px;
+    border: 1px solid var(--border); border-radius: 11px; background: var(--border2);
   }
   label.pick-chip {
     display: inline-flex; align-items: center; gap: 6px; margin: 0;
-    padding: 5px 11px; border-radius: 8px; cursor: pointer; user-select: none;
+    padding: 5px 10px; border-radius: 8px; cursor: pointer; user-select: none;
     background: var(--bg-elev); border: 1px solid var(--border);
-    color: var(--fg-sec); font-size: 12.5px; font-weight: 500;
-    transition: border-color .15s, background .15s, color .15s, box-shadow .15s;
+    color: var(--fg); font-size: 12.5px; font-weight: 500;
   }
-  label.pick-chip:hover { border-color: var(--accent); color: var(--fg); }
+  label.pick-chip:hover { border-color: var(--accent); }
   label.pick-chip.on {
-    background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
-    font-weight: 600; box-shadow: 0 2px 6px var(--accent-soft);
+    background: var(--accent-soft); border-color: var(--accent);
+    color: var(--accent); font-weight: 600;
   }
   label.pick-chip input[type="checkbox"] { width: 14px; height: 14px; margin: 0; }
+  @media (max-width: 760px) { .nav-sep { display: none; } }
 
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .between { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
-
-  button, .btn-link {
-    font-family: var(--sans); font-size: 12.5px; font-weight: 600; cursor: pointer;
-    border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg);
-    height: 34px; padding: 0 12px; border-radius: 9px;
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    white-space: nowrap; transition: border-color .15s, transform .12s, background .15s, filter .15s;
-  }
-  button:hover, .btn-link:hover { border-color: var(--accent); transform: translateY(-1px); }
-  button:active { transform: translateY(0); }
-  button:disabled { opacity: .48; cursor: not-allowed; transform: none; }
-  button.primary, .btn-link.primary {
-    background: var(--accent-grad); border-color: transparent; color: #fff;
-    box-shadow: 0 3px 12px var(--accent-soft);
-  }
-  button.primary:hover, .btn-link.primary:hover { filter: brightness(1.07); }
-  button.soft {
-    background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--accent);
-  }
-  button.danger { color: var(--danger); background: transparent; border-color: var(--border); }
-  button.danger:hover { background: var(--danger-bg); border-color: var(--danger); }
-  button.sm, .btn-link.sm { height: 32px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
-  button.lg { height: 44px; font-size: 14px; border-radius: 10px; }
-
-  input, select, textarea {
-    font-family: var(--sans); font-size: 13px; background: var(--bg-elev); color: var(--fg);
-    border: 1px solid var(--border); border-radius: 9px; padding: 0 12px; height: 37px;
-    outline: none; width: 100%; transition: border-color .15s, box-shadow .15s;
-  }
-  textarea { height: auto; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.5; }
-  input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  input[type="checkbox"] { width: 15px; height: 15px; padding: 0; accent-color: var(--accent); cursor: pointer; }
-  input[type="file"] { height: auto; padding: 8px; }
-  label { display: block; color: var(--muted); font-size: 12px; font-weight: 600; margin-bottom: 6px; margin-top: 11px; }
-
-  .search-wrap { position: relative; flex: 1; min-width: 210px; max-width: 320px; }
-  .search-wrap input { height: 33px; padding-left: 32px; padding-right: 26px; font-size: 12.5px; background: var(--bg-elev); border: 1px solid var(--border); }
-  .search-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-  .search-clear { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); height: 20px; width: 20px; padding: 0; border: none; background: transparent; color: var(--muted); border-radius: 50%; }
-
-  .badge {
-    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-    background: var(--bg-subtle); color: var(--muted); border: 1px solid var(--border);
-  }
-  .badge.accent { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 22%, transparent); }
-  .badge.warn   { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
-  .badge.danger { background: var(--danger-bg); color: var(--danger); border-color: transparent; }
-
-  .tag {
-    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
-    font-size: 11px; font-weight: 600; font-family: var(--mono);
-    border: 1px solid var(--border); color: var(--muted); background: var(--bg-subtle);
-  }
-  .tag.reality   { color: #059669; border-color: rgba(16, 185, 129, .32); background: rgba(16, 185, 129, .10); }
-  .tag.hysteria2, .tag.hy2 { color: #9333ea; border-color: rgba(147, 51, 234, .30); background: rgba(147, 51, 234, .10); }
-  .tag.tuic      { color: #0284c7; border-color: rgba(2, 132, 199, .30); background: rgba(2, 132, 199, .10); }
-  .tag.vmess, .tag.vless, .tag.trojan, .tag.shadowsocks, .tag.ss { color: var(--fg-sec); }
-
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; position: relative; flex-shrink: 0; }
-  .dot.on { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16); }
-  .dot.off { background: #94a3b8; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; color: var(--muted); font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--border); font-size: 11.5px; }
-  td { padding: 11px 12px; border-bottom: 1px solid var(--border2); vertical-align: middle; }
-  tbody tr:hover td { background: var(--hover); }
-
-  .region-row td { background: var(--bg-subtle); user-select: none; padding-top: 9px; padding-bottom: 9px; }
-  .chevron { font-size: 10px; color: var(--muted); transition: transform .2s; display: inline-block; margin-right: 6px; }
-  .chevron.open { transform: rotate(90deg); }
-
-  .copy-pill {
-    cursor: pointer; color: var(--accent); font-weight: 600; font-size: 12px;
-    padding: 4px 10px; border-radius: 8px; background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-    display: inline-flex; align-items: center; gap: 5px;
-  }
-  .copy-pill:hover { filter: brightness(0.96); }
-  .copy-link {
-    cursor: pointer; color: var(--fg-sec); font-size: 12px; font-weight: 500;
-    padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elev);
-  }
-  .copy-link:hover { border-color: var(--accent); color: var(--accent); }
-  .sublink { font-family: var(--mono); font-size: 11.5px; word-break: break-all; background: var(--bg-subtle); padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
-
-  .login-wrap { min-height: 82vh; display: flex; align-items: center; justify-content: center; padding: 20px 16px; }
-  .login-box { width: 100%; max-width: 380px; padding: 28px 24px; }
-  .login-box input { height: 44px; font-size: 15px; }
-
-  @media (min-width: 761px) {
-    .nodes-table { table-layout: fixed; width: 100%; }
-    .nodes-table col:nth-child(1) { width: 38px; }
-    .nodes-table col:nth-child(2) { width: 28%; }
-    .nodes-table col:nth-child(3) { width: 13%; }
-    .nodes-table col:nth-child(4) { width: 24%; }
-    .nodes-table col:nth-child(5) { width: 9%; }
-    .nodes-table col:nth-child(6) { width: auto; }
-    .nodes-table td:nth-child(4) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .nodes-table td:nth-child(6) .row { justify-content: flex-end; flex-wrap: nowrap; }
-
-    .token-table { table-layout: fixed; width: 100%; }
-    .token-table col:nth-child(1) { width: 32px; }
-    .token-table col:nth-child(2) { width: 24%; }
-    .token-table col:nth-child(3) { width: 32%; }
-    .token-table col:nth-child(4) { width: 16%; }
-    .token-table col:nth-child(5) { width: 28%; }
-    .token-table td:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .token-table td:nth-child(5) .row { justify-content: flex-end; flex-wrap: nowrap; }
-  }
-
-  .modal-bg {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px;
-  }
-  .modal {
-    background: var(--panel-solid); border: 1px solid var(--border); border-radius: 16px;
-    padding: 22px 24px; width: min(630px, 100%); max-height: 88vh; overflow-y: auto;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-  }
-  .modal.lg { width: min(880px, 100%); }
-  .modal-hd { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 6px; border-bottom: 1px solid var(--border2); }
-  .modal-close { width: 28px; height: 28px; padding: 0; border-radius: 8px; border: 1px solid transparent; background: var(--bg-subtle); color: var(--muted); font-size: 16px; }
-  .sheet-grip { display: none; width: 38px; height: 4px; border-radius: 999px; background: var(--border); margin: 0 auto 12px; }
-
-  .toast {
-    position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
-    background: var(--accent-grad); color: #fff; font-weight: 600; padding: 9px 20px; border-radius: 999px;
-    font-size: 13px; z-index: 99; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); white-space: nowrap;
-  }
-  .toast.err { background: var(--danger); }
-
-  @media (max-width: 760px) {
-    input, select, textarea { font-size: 16px !important; }
-    textarea { font-size: 13px !important; }
-    .header-inner { padding: 10px 12px; gap: 8px; }
-    .brand { flex: 1; min-width: 0; gap: 8px; }
-    .brand-title { font-size: 15px; gap: 6px; }
-    .brand-en, .brand-sub, .kbd-hint, .nav-sep { display: none; }
-    .nav-strip { padding: 8px 12px; overflow: visible; }
-    .nav-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: 100%; }
-    button.nav-btn { width: 100%; height: 33px; justify-content: center; font-size: 12px; padding: 0 6px; }
-    .node-ops { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; width: 100%; }
-    .node-ops button.sm { width: 100%; height: 34px; }
-    .container { padding: 0 12px; }
-    .bento-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
-    .stat-card { padding: 12px 14px; }
-    .stat-val { font-size: 20px; }
-    .panel { padding: 14px; }
-    .panel-hd { flex-direction: column; align-items: stretch; gap: 10px; }
-    .search-wrap { max-width: 100%; width: 100%; }
-    .grid2, .grid3 { grid-template-columns: 1fr; gap: 8px; }
-    .modal-bg { align-items: flex-end; padding: 0; }
-    .modal, .modal.lg { width: 100%; max-height: 91vh; border-radius: 20px 20px 0 0; border-bottom: none; padding: 12px 16px calc(20px + env(safe-area-inset-bottom)); }
-    .sheet-grip { display: block; }
-
-    .nodes-table, .nodes-table tbody, .nodes-table tr, .nodes-table td { display: block; width: 100%; }
-    .nodes-table thead { display: none; }
-    .nodes-table tr.region-row { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; margin: 10px 0 8px; background: var(--bg-subtle); }
-    .nodes-table tr.region-row td { border: 0; background: transparent !important; padding: 10px; }
-    .nodes-table tr.region-row td:first-child { width: 38px; flex: 0 0 38px; display: flex; justify-content: center; }
-    .nodes-table tr.node-item { position: relative; margin: 0 0 10px; padding: 12px 12px 12px 38px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); }
-    .nodes-table tr.node-item td { display: flex; justify-content: space-between; align-items: center; border: 0; padding: 4px 0; word-break: break-all; }
-    .nodes-table tr.node-item td:first-child { position: absolute; left: 12px; top: 14px; width: auto; padding: 0; }
-    .nodes-table tr.node-item td.cell-name { display: block; font-weight: 700; font-size: 14px; padding-bottom: 6px; border-bottom: 1px dashed var(--border); margin-bottom: 4px; }
-    .nodes-table tr.node-item td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 12px; margin-right: 10px; }
-    .nodes-table tr.node-item td.cell-ops { justify-content: flex-end; padding-top: 8px; margin-top: 6px; border-top: 1px solid var(--border2); }
-
-    .token-table, .token-table tbody, .token-table tr, .token-table td { display: block; width: 100%; }
-    .token-table thead { display: none; }
-    .token-table tr.tok-item { margin: 0 0 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); }
-    .token-table tr.tok-item td { border: 0; padding: 5px 0; }
-    .token-table tr.tok-item td:first-child { display: none; }
-    .token-table tr.tok-item td.tok-name { font-size: 14.5px; font-weight: 700; padding-bottom: 8px; border-bottom: 1px dashed var(--border); margin-bottom: 6px; }
-    .token-table tr.tok-item td.tok-links { display: flex; gap: 8px; flex-wrap: wrap; }
-    .token-table tr.tok-item td.tok-links .copy-pill { flex: 1; justify-content: center; height: 34px; }
-    .token-table tr.tok-item td.tok-hits { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
-    .token-table tr.tok-item td.tok-hits::before { content: '流量与设备'; color: var(--muted); font-size: 12px; }
-    .token-table tr.tok-item td.tok-ops { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--border2); }
-    .token-table tr.tok-item td.tok-ops .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  }
 </style>
 </head>
 <body>
@@ -638,7 +1055,7 @@
     <div class="login-box panel">
       <div class="between" style="margin-bottom:20px">
         <div class="brand">
-          <span class="brand-logo" v-html="logoSvg"></span>
+          <span v-html="logoSvg"></span>
           <div>
             <div class="brand-title">星枢<span class="brand-en"> · SubHub</span></div>
             <div style="font-size:11.5px;color:var(--muted)">Cinema Glass 订阅分发中心</div>
@@ -648,7 +1065,7 @@
           <button class="sm" @click="cycleAccent" :title="'当前主题色: '+accentName+' (点击切换)'">
             <span class="accent-dot"></span><span>{{accentShort}}</span>
           </button>
-          <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel+' (点击切换)'"><span class="ico" v-html="themeSvg"></span><span>{{themeLabel}}</span></button>
+          <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel+' (点击切换)'">{{themeIcon}} {{themeLabel}}</button>
         </div>
       </div>
       <label>管理员密码</label>
@@ -663,7 +1080,7 @@
     <header class="site-header">
       <div class="header-inner">
         <div class="brand">
-          <span class="brand-logo" v-html="logoSvg"></span>
+          <span v-html="logoSvg"></span>
           <div>
             <div class="brand-title">
               <span>星枢<span class="brand-en"> · Sub-Manager</span></span>
@@ -674,37 +1091,29 @@
         </div>
         <div class="row header-actions" style="flex-wrap:nowrap">
           <div class="pool-switch" title="切换个人自用 / 企业办公隔离空间">
-            <button class="pool-btn" :class="{active:activePool==='personal'}" @click="switchPool('personal')">
-              <span class="ico" v-html="icons.home"></span><span>个人</span>
-            </button>
-            <button class="pool-btn" :class="{active:activePool==='corp'}" @click="switchPool('corp')">
-              <span class="ico" v-html="icons.building"></span><span>企业</span>
-            </button>
+            <button class="pool-btn" :class="{active:activePool==='personal'}" @click="switchPool('personal')"><span class="ico" v-html="icons.home"></span><span>个人</span></button>
+            <button class="pool-btn" :class="{active:activePool==='corp'}" @click="switchPool('corp')"><span class="ico" v-html="icons.building"></span><span>企业</span></button>
           </div>
-          <button class="sm" @click="cycleAccent" :title="'当前配色: '+accentName+' (点击切换)'">
-            <span class="accent-dot"></span><span>{{accentShort}}</span>
-          </button>
-          <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel+' (点击切换)'">
-            <span class="ico" v-html="themeSvg"></span><span>{{themeLabel}}</span>
-          </button>
+          <button class="sm" @click="cycleAccent" :title="'当前配色: '+accentName"><span class="accent-dot"></span><span>{{accentShort}}</span></button>
+          <button class="sm" @click="cycleTheme" :title="'当前模式: '+themeLabel"><span class="ico" v-html="themeSvg"></span><span>{{themeLabel}}</span></button>
           <button class="sm" @click="logout">登出</button>
         </div>
       </div>
       <div class="nav-strip-wrap">
         <div class="nav-strip">
           <div class="nav-tools">
-            <button v-if="activePool==='corp'" class="nav-btn" @click="openCorpPolicy"><span class="ico ic-emerald" v-html="icons.sliders"></span><span>企业策略</span></button>
-            <button v-if="activePool==='corp'" class="nav-btn" @click="openCorpTraffic"><span class="ico ic-blue" v-html="icons.chart"></span><span>流量排行</span></button>
-            <button class="nav-btn" @click="openServerModal"><span class="ico ic-cyan" v-html="icons.drive"></span><span>机房流量<template v-if="poolServers.length"> ({{poolServers.length}})</template></span></button>
-            <button class="nav-btn" @click="openTemplates"><span class="ico ic-violet" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
-            <button class="nav-btn" @click="openPreview"><span class="ico ic-rose" v-html="icons.eye"></span><span>订阅预览</span></button>
+            <button v-if="activePool==='corp'" class="sm nav-btn" @click="openCorpPolicy"><span class="ico ic-emerald" v-html="icons.sliders"></span><span>企业策略</span></button>
+            <button v-if="activePool==='corp'" class="sm nav-btn" @click="openCorpTraffic"><span class="ico ic-blue" v-html="icons.chart"></span><span>流量排行</span></button>
+            <button class="sm nav-btn" @click="openServerModal"><span class="ico ic-cyan" v-html="icons.drive"></span><span>机房流量<template v-if="poolServers.length"> ({{poolServers.length}})</template></span></button>
+            <button class="sm nav-btn" @click="openTemplates"><span class="ico ic-violet" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
+            <button class="sm nav-btn" @click="openPreview"><span class="ico ic-rose" v-html="icons.eye"></span><span>订阅预览</span></button>
             <span class="nav-sep"></span>
-            <button class="nav-btn" @click="openSyncLogs"><span class="ico ic-blue" v-html="icons.clock"></span><span>同步记录</span></button>
-            <button class="nav-btn" @click="showPush=true"><span class="ico ic-amber" v-html="icons.key"></span><span>部署密钥</span></button>
-            <button class="nav-btn" @click="showBackup=true"><span class="ico ic-emerald" v-html="icons.db"></span><span>数据备份</span></button>
-            <button class="nav-btn" @click="showPw=true"><span class="ico ic-slate" v-html="icons.lock"></span><span>修改密码</span></button>
+            <button class="sm nav-btn" @click="openSyncLogs"><span class="ico ic-blue" v-html="icons.clock"></span><span>同步记录</span></button>
+            <button class="sm nav-btn" @click="showPush=true"><span class="ico ic-amber" v-html="icons.key"></span><span>部署密钥</span></button>
+            <button class="sm nav-btn" @click="showBackup=true"><span class="ico ic-emerald" v-html="icons.db"></span><span>数据备份</span></button>
+            <button class="sm nav-btn" @click="showPw=true"><span class="ico ic-slate" v-html="icons.lock"></span><span>修改密码</span></button>
           </div>
-          <span class="muted kbd-hint" style="font-size:11.5px;white-space:nowrap">快捷键 <kbd class="badge mono">/</kbd> 搜索 · <kbd class="badge mono">Esc</kbd> 关弹窗</span>
+          <span class="muted kbd-hint" style="font-size:11.5px;white-space:nowrap">快捷键: <kbd class="badge">/</kbd> 搜索 · <kbd class="badge">Esc</kbd> 关弹窗</span>
         </div>
       </div>
     </header>
@@ -712,71 +1121,45 @@
     <main class="container">
       <div class="bento-grid">
         <div class="stat-card sc-emerald">
-          <div class="stat-top">
-            <span class="stat-label">{{activePool==='corp'?'企业办公节点':'个人启用节点'}}</span>
-            <span class="stat-ico" v-html="icons.server"></span>
-          </div>
+          <div class="stat-top"><span class="stat-label">{{activePool==='corp'?'企业办公节点':'个人启用节点'}}</span><span class="stat-ico" v-html="icons.server"></span></div>
           <div class="stat-val">{{enabledNodesCount}} <span class="stat-sub">/ 共 {{poolNodes.length}} 个</span></div>
         </div>
         <div class="stat-card sc-blue">
-          <div class="stat-top">
-            <span class="stat-label">{{activePool==='corp'?'今日全员流量':'覆盖国家 / 地区'}}</span>
-            <span class="stat-ico" v-html="icons.activity"></span>
-          </div>
-          <div class="stat-val" v-if="activePool==='corp'">{{fmtBytes(corpTodayTotalBytes)}} <span class="stat-sub">{{throttledTokensCount>0?(throttledTokensCount+' 人限速中'):'配额运行正常'}}</span></div>
+          <div class="stat-top"><span class="stat-label">{{activePool==='corp'?'今日全员流量':'覆盖国家 / 地区'}}</span><span class="stat-ico" v-html="icons.activity"></span></div>
+          <div class="stat-val" v-if="activePool==='corp'">{{fmtBytes(corpTodayTotalBytes)}} <span class="stat-sub">{{throttledTokensCount>0?(throttledTokensCount+'人限速中'):'配额运行正常'}}</span></div>
           <div class="stat-val" v-else>{{allRegionCount}} <span class="stat-sub">个区域分组</span></div>
         </div>
         <div class="stat-card sc-violet">
-          <div class="stat-top">
-            <span class="stat-label">{{activePool==='corp'?'在职员工与在线':'有效订阅令牌'}}</span>
-            <span class="stat-ico" v-html="icons.users"></span>
-          </div>
-          <div class="stat-val" v-if="activePool==='corp'">
-            {{activeTokensCount}}
-            <span class="stat-sub"><span class="mini-dot" :class="onlineTokensCount>0?'ok':''"></span>{{onlineTokensCount}} 在线 · {{unactivatedTokensCount}} 未激活</span>
-          </div>
+          <div class="stat-top"><span class="stat-label">{{activePool==='corp'?'在职员工与在线':'有效订阅令牌'}}</span><span class="stat-ico" v-html="icons.users"></span></div>
+          <div class="stat-val" v-if="activePool==='corp'">{{activeTokensCount}} <span class="stat-sub"><span class="mini-dot" :class="onlineTokensCount>0?'ok':''"></span> {{onlineTokensCount}} 在线 · {{unactivatedTokensCount}} 未激活</span></div>
           <div class="stat-val" v-else>{{activeTokensCount}} <span class="stat-sub">/ 共 {{poolTokens.length}} 枚</span></div>
         </div>
         <div class="stat-card" :class="alertCount>0?'sc-amber':'sc-teal'">
-          <div class="stat-top">
-            <span class="stat-label">风控与巡检状态</span>
-            <span class="stat-ico" v-html="icons.shield"></span>
-          </div>
-          <div class="stat-val">
-            <span :class="alertCount>0?'stat-warn':'stat-ok'">{{alertCount}}</span>
-            <span class="badge" :class="alertCount>0?'warn':'accent'">{{alertCount>0 ? '项需关注' : '✓ 全绿正常'}}</span>
-          </div>
+          <div class="stat-top"><span class="stat-label">风控与巡检状态</span><span class="stat-ico" v-html="icons.shield"></span></div>
+          <div class="stat-val"><span :class="alertCount>0?'stat-warn':'stat-ok'">{{alertCount}}</span> <span class="badge" :class="alertCount>0?'warn':'accent'">{{alertCount>0 ? '项需关注' : '✓ 全绿正常'}}</span></div>
         </div>
       </div>
 
-      <!-- 单机机房月流量监控卡片条 -->
       <div v-if="poolServers.length" class="srv-grid">
         <div v-for="s in poolServers" :key="s.host" class="srv-card">
           <div class="between">
-            <div style="font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px">
-              <span class="ico" style="color:var(--accent)" v-html="icons.drive"></span>
-              <span>{{s.label || s.host}}</span>
+            <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px">
+              <span class="ico ic-cyan" v-html="icons.drive"></span><span>{{s.label || s.host}}</span>
               <span v-if="s.nic_name" class="badge mono">{{s.nic_name}}</span>
             </div>
-            <button class="sm" style="height:25px;padding:0 8px;font-size:11.5px" @click="editServerBilling(s)">周期 / 校准</button>
+            <button class="sm" style="height:26px;padding:0 8px;font-size:11.5px" @click="editServerBilling(s)">周期/校准</button>
           </div>
           <div class="between" style="margin-top:8px;font-size:12.5px">
             <span class="mono"><b>{{fmtBytes(s.used_bytes)}}</b> <span class="muted">/ {{s.monthly_quota_gb>0?(s.monthly_quota_gb+' GB'):'不限额'}}</span></span>
-            <span class="badge" :class="s.status==='danger'?'danger':(s.status==='warn'?'warn':'accent')">
-              {{s.monthly_quota_gb>0 ? (s.usage_pct+'%') : billingModeLabel(s.billing_mode)}}
-            </span>
+            <span class="badge" :class="s.status==='danger'?'danger':(s.status==='warn'?'warn':'accent')">{{s.monthly_quota_gb>0 ? (s.usage_pct+'%') : billingModeLabel(s.billing_mode)}}</span>
           </div>
-          <div class="srv-bar" v-if="s.monthly_quota_gb>0">
-            <div class="srv-fill" :class="s.status" :style="{width: Math.min(100, s.usage_pct)+'%'}"></div>
-          </div>
+          <div class="srv-bar" v-if="s.monthly_quota_gb>0"><div class="srv-fill" :class="s.status" :style="{width: Math.min(100, s.usage_pct)+'%'}"></div></div>
           <div class="between muted" style="font-size:11.5px;margin-top:4px">
-            <span>每月 {{s.billing_day}} 号重置 (剩 {{s.days_left}} 天)</span>
-            <span>今日 {{fmtBytes(s.today_used_bytes)}}</span>
+            <span>每月 {{s.billing_day}} 号重置 (剩 {{s.days_left}} 天)</span><span>今日 {{fmtBytes(s.today_used_bytes)}}</span>
           </div>
         </div>
       </div>
 
-      <!-- 节点矩阵面板 -->
       <section class="panel">
         <div class="panel-hd">
           <div class="row" style="flex:1;min-width:240px">
@@ -788,20 +1171,20 @@
             </div>
           </div>
           <div class="row node-ops">
-            <button class="sm" v-if="poolNodes.length" @click="validateConfig"><span class="ico" v-html="icons.check"></span><span>检测配置</span></button>
-            <button class="sm" v-if="poolNodes.length" @click="healthCheck"><span class="ico" v-html="icons.activity"></span><span>检测活性</span></button>
-            <button class="sm" @click="showImport=true"><span class="ico" v-html="icons.clipboard"></span><span>粘贴导入</span></button>
+            <button class="sm" v-if="poolNodes.length" @click="validateConfig"><span class="ico ic-emerald" v-html="icons.check"></span><span>检测配置</span></button>
+            <button class="sm" v-if="poolNodes.length" @click="healthCheck"><span class="ico ic-blue" v-html="icons.activity"></span><span>检测活性</span></button>
+            <button class="sm" @click="showImport=true"><span class="ico ic-violet" v-html="icons.clipboard"></span><span>粘贴导入</span></button>
             <button class="primary sm" @click="openNode()"><span class="ico" v-html="icons.plus"></span><span>新增节点</span></button>
           </div>
         </div>
 
-        <div v-if="selectedNodes.length>0" class="row" style="margin-bottom:12px;padding:9px 12px;background:var(--bg-subtle);border:1px solid var(--border);border-radius:10px">
+        <div v-if="selectedNodes.length>0" class="row" style="margin-bottom:12px;padding:10px 12px;background:var(--accent-soft);border:1px solid var(--border);border-radius:10px">
           <span style="font-size:12.5px">已选 <b>{{selectedNodes.length}}</b> 个节点</span>
           <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(true)">批量启用</button>
           <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(false)">批量禁用</button>
-          <select :disabled="bulkBusy" style="width:auto;height:30px;font-size:12px" @change="bulkSetRegion($event.target.value);$event.target.value=''">
+          <select :disabled="bulkBusy" style="width:auto;height:32px;font-size:12px" @change="bulkSetRegion($event.target.value);$event.target.value=''">
             <option value="">改地区为...</option>
-            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
+            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{r.n}}</option>
           </select>
           <button v-if="activePool==='corp'" class="sm" :disabled="bulkBusy" @click="bulkSetMultiUser(true)">设为一人一码</button>
           <button class="sm" :disabled="bulkBusy" @click="bulkMovePool">{{activePool==='corp'?'移至个人池':'移至企业池'}}</button>
@@ -809,15 +1192,15 @@
           <button class="sm" @click="selectedNodes=[]">取消</button>
         </div>
 
-        <div v-if="poolNodes.length > 0" class="row" style="margin-bottom:10px;gap:6px">
+        <div v-if="poolNodes.length>0" class="row" style="margin-bottom:10px;gap:6px">
           <span class="muted" style="font-size:12px">快选:</span>
-          <button class="sm" style="height:28px;padding:0 9px" @click="selectAll">全选</button>
-          <button class="sm" style="height:28px;padding:0 9px" v-if="selectedNodes.length" @click="selectedNodes=[]">清空</button>
-          <select style="width:auto;height:28px;font-size:12px;padding:0 8px" @change="selectByRegion($event.target.value);$event.target.value=''">
+          <button class="sm" @click="selectAll">全选</button>
+          <button class="sm" v-if="selectedNodes.length" @click="selectedNodes=[]">清空</button>
+          <select style="width:auto;height:32px;font-size:12px" @change="selectByRegion($event.target.value);$event.target.value=''">
             <option value="">按地区选...</option>
-            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{flags[r.v]||''}} {{r.n}}</option>
+            <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{r.n}}</option>
           </select>
-          <select style="width:auto;height:28px;font-size:12px;padding:0 8px" @change="selectByType($event.target.value);$event.target.value=''">
+          <select style="width:auto;height:32px;font-size:12px" @change="selectByType($event.target.value);$event.target.value=''">
             <option value="">按协议选...</option>
             <option value="reality">reality</option><option value="hysteria2">hysteria2</option>
             <option value="tuic">tuic</option><option value="vmess">vmess</option>
@@ -827,14 +1210,12 @@
 
         <div v-if="bootLoading && !nodes.length" class="skel-list"><div class="skel"></div><div class="skel"></div></div>
         <div v-else-if="!filteredNodes.length" class="empty-box">
-          {{searchQuery ? '没有匹配筛选条件的节点' : (activePool==='corp' ? '当前企业办公池暂无节点 · 在节点服务器运行 sub_agent.py install 即可自动同步入库，或点击右上角手动新增' : '暂无节点 · 点击右上角新增或通过节点机脚本自动推送')}}
+          {{searchQuery ? '没有匹配筛选条件的节点' : (activePool==='corp' ? '企业办公池暂无节点 · 在节点服务器运行 sub_agent.py install 自动同步入库，或点击右上角手动新增' : '暂无节点 · 点击右上角新增或通过节点机脚本自动推送')}}
         </div>
 
         <table v-if="nodesByRegion.length" class="nodes-table">
           <colgroup><col><col><col><col><col><col></colgroup>
-          <thead>
-            <tr><th></th><th>节点名称 / 备注</th><th>协议</th><th>连接地址</th><th>端口</th><th style="text-align:right">操作</th></tr>
-          </thead>
+          <thead><tr><th></th><th>节点名称 / 备注</th><th>协议</th><th>连接地址</th><th>端口</th><th style="text-align:right">操作</th></tr></thead>
           <template v-for="grp in nodesByRegion" :key="grp.region">
             <tbody>
               <tr class="region-row" @click="toggleRegion(grp.region)" style="cursor:pointer">
@@ -846,7 +1227,9 @@
                 </td>
                 <td colspan="5">
                   <span class="chevron" :class="{open:!collapsedRegions[grp.region]}">▶</span>
-                  <span style="font-size:13px;font-weight:700;display:inline-flex;align-items:center"><span v-if="isWin" class="reg-code" :data-r="grp.region">{{regCode(grp.region)}}</span><span v-else style="margin-right:5px">{{flags[grp.region]||''}}</span>{{(regionOpts.find(o=>o.v===grp.region)||{}).n||grp.region}}</span>
+                  <span v-if="isWin" class="reg-code" :data-r="grp.region">{{regCode(grp.region)}}</span>
+                  <span v-else style="margin-right:4px">{{flags[grp.region]||''}}</span>
+                  <span style="font-size:13.5px;font-weight:700">{{(regionOpts.find(o=>o.v===grp.region)||{}).n||grp.region}}</span>
                   <span class="badge mono" style="margin-left:6px">{{grp.nodes.length}}</span>
                   <span v-if="grp.nodes.some(n=>n.type==='reality')" class="tag reality" style="margin-left:8px">reality</span>
                   <span v-if="grp.nodes.some(n=>n.type==='hysteria2'||n.type==='hy2')" class="tag hysteria2" style="margin-left:4px">hy2</span>
@@ -859,8 +1242,8 @@
                 <td class="cell-name">
                   <span class="dot" :class="(n._alive!=null) ? (n._alive?'on':'off') : (n.enabled && n.source_active!==0?'on':'off')"></span>
                   <span v-if="n._alive!==undefined && n._latency!=null" class="badge accent mono" style="margin-right:4px">{{n._latency}}ms</span>
-                  <span style="font-weight:600">{{n.name}}</span>
-                  <span v-if="n.multi_user" class="badge accent" style="margin-left:6px" title="已由 sub-agent 接管一人一专属UUID">一人一码</span>
+                  <span>{{n.name}}</span>
+                  <span v-if="n.multi_user" class="badge accent" style="margin-left:6px">一人一码</span>
                   <span v-if="!n.enabled" class="badge" style="margin-left:6px">已禁用</span>
                   <span v-if="n.source_active===0" class="badge warn" style="margin-left:6px">来源停用</span>
                   <span v-if="n.note" class="muted" style="display:block;font-size:11.5px;font-weight:400;margin-top:2px">{{n.note}}</span>
@@ -868,7 +1251,7 @@
                 <td data-label="协议类型">
                   <span class="tag" :class="n.type">{{n.type}}</span>
                   <span v-if="n.params&&n.params.network==='xhttp'" class="tag tuic" style="margin-left:4px">xhttp</span>
-                  <span v-if="n.params&&n.params.mport" class="badge" style="margin-left:4px" :title="'UDP端口跳跃 '+n.params.mport">跳跃</span>
+                  <span v-if="n.params&&n.params.mport" class="badge" style="margin-left:4px">跳跃</span>
                 </td>
                 <td data-label="连接地址" class="mono muted">{{n.server}}</td>
                 <td data-label="服务端口" class="mono">{{n.port}}</td>
@@ -884,7 +1267,6 @@
         </table>
       </section>
 
-      <!-- 员工账号 / 订阅令牌面板 -->
       <section class="panel">
         <div class="panel-hd">
           <div class="row" style="flex:1;min-width:240px">
@@ -894,23 +1276,23 @@
               <input type="text" v-model="tokSearch" :placeholder="activePool==='corp'?'搜索员工姓名 / 部门 / UUID...':'搜索令牌备注...'">
               <button v-if="tokSearch" class="search-clear" @click="tokSearch=''">×</button>
             </div>
-            <div class="row" v-if="activePool==='corp' && poolTokens.length" style="gap:4px">
-              <button class="sm" style="height:28px" :class="tokFilter==='all'?'soft':''" @click="tokFilter='all'">全部</button>
-              <button class="sm" style="height:28px" :class="tokFilter==='online'?'soft':''" @click="tokFilter='online'"><span class="mini-dot ok"></span>在线 ({{onlineTokensCount}})</button>
-              <button class="sm" style="height:28px" :class="tokFilter==='unactivated'?'soft':''" @click="tokFilter='unactivated'">未激活 ({{unactivatedTokensCount}})</button>
-              <button class="sm" style="height:28px" :class="tokFilter==='alert'?'soft':''" @click="tokFilter='alert'">限速/超限 ({{alertTokensCount}})</button>
+            <div class="row" v-if="activePool==='corp' && poolTokens.length" style="gap:5px">
+              <button class="sm" :class="tokFilter==='all'?'soft':''" @click="tokFilter='all'">全部</button>
+              <button class="sm" :class="tokFilter==='online'?'soft':''" @click="tokFilter='online'"><span class="mini-dot ok"></span>在线 ({{onlineTokensCount}})</button>
+              <button class="sm" :class="tokFilter==='unactivated'?'soft':''" @click="tokFilter='unactivated'">未激活 ({{unactivatedTokensCount}})</button>
+              <button class="sm" :class="tokFilter==='alert'?'soft':''" @click="tokFilter='alert'">限速/超限 ({{alertTokensCount}})</button>
             </div>
           </div>
           <div class="row">
-            <button v-if="activePool==='corp'" class="sm" @click="openBatchModal"><span class="ico" v-html="icons.upload"></span><span>批量导入名单</span></button>
-            <button v-if="activePool==='corp' && poolTokens.length" class="sm" @click="exportCorpCsv"><span class="ico" v-html="icons.download"></span><span>导出 CSV</span></button>
+            <button v-if="activePool==='corp'" class="sm" @click="openBatchModal"><span class="ico ic-blue" v-html="icons.upload"></span><span>批量导入名单</span></button>
+            <button v-if="activePool==='corp' && poolTokens.length" class="sm" @click="exportCorpCsv"><span class="ico ic-emerald" v-html="icons.download"></span><span>导出 CSV</span></button>
             <button class="primary sm" @click="openToken()"><span class="ico" v-html="icons.plus"></span><span>{{activePool==='corp'?'新增员工':'新建令牌'}}</span></button>
           </div>
         </div>
 
         <div v-if="bootLoading && !tokens.length" class="skel-list"><div class="skel"></div></div>
         <div v-else-if="!filteredTokens.length" class="empty-box">
-          {{(tokSearch || tokFilter!=='all') ? '没有符合当前筛选条件的员工或令牌' : (activePool==='corp' ? '暂无企业员工账号 · 点击右上角「批量导入名单」可从 Excel 粘贴一键创建专属订阅' : '暂无订阅令牌 · 点击右上角「新建令牌」创建')}}
+          {{(tokSearch || tokFilter!=='all') ? '无符合筛选条件的员工或令牌' : (activePool==='corp' ? '暂无企业员工账号 · 点击右上角「批量导入名单」从 Excel 粘贴一键创建' : '暂无订阅令牌 · 点击右上角「新建令牌」创建')}}
         </div>
 
         <table v-else class="token-table">
@@ -928,13 +1310,13 @@
             <tr v-for="t in filteredTokens" :key="t.id" class="tok-item">
               <td><span class="dot" :class="t.enabled?'on':'off'"></span></td>
               <td class="tok-name">
-                <span style="font-weight:600">{{t.label||'(无备注)'}}</span>
+                <span>{{t.label||'(无备注)'}}</span>
                 <span v-if="t.is_online" class="badge accent" style="margin-left:5px"><span class="mini-dot ok" style="width:5px;height:5px;margin-right:4px;box-shadow:none"></span>在线</span>
                 <span v-else-if="activePool==='corp' && !t.activated && t.enabled" class="badge" style="margin-left:5px">未激活</span>
-                <span v-if="t.dept" class="badge" style="margin-left:5px">{{t.dept}}</span>
+                <span v-if="t.dept" class="badge accent" style="margin-left:5px">{{t.dept}}</span>
                 <span v-if="!t.enabled" class="badge" style="margin-left:4px">已禁用</span>
                 <span v-if="t.throttled" class="badge warn" style="margin-left:4px">限速 {{t.effective_throttle_rate}}</span>
-                <span v-if="t.xhs_default_region" class="badge" style="margin-left:4px" title="小红书首选区">XHS:{{flags[t.xhs_default_region]||t.xhs_default_region}}</span>
+                <span v-if="t.xhs_default_region" class="badge" style="margin-left:4px">XHS:{{regCode(t.xhs_default_region)}}</span>
                 <span v-if="t.expired" class="badge danger" style="margin-left:4px">已过期</span>
                 <span v-else-if="t.expiring" class="badge warn" style="margin-left:4px">剩{{t.days_left}}天</span>
                 <span v-if="t.ip_over" class="badge danger" style="margin-left:4px">IP超限</span>
@@ -942,14 +1324,14 @@
                 <span v-if="t.region_filter&&t.region_filter.length" class="badge" style="margin-left:4px">{{t.region_filter.join(',')}}</span>
               </td>
               <td class="tok-links">
-                <span class="copy-pill" @click="copyText(guideUrl(t))" title="复制自适应一键接入向导页"><span class="ico" v-html="icons.share"></span><span>复制交付页</span></span>
+                <span class="copy-pill" @click="copyText(guideUrl(t))"><span class="ico" v-html="icons.share"></span><span>复制交付页</span></span>
                 <span class="copy-link" @click="copySub(t)">各端链接 ▾</span>
                 <span class="muted mono" style="font-size:11px">/sub/{{t.token.slice(0,8)}}…</span>
               </td>
               <td class="tok-hits">
                 <span v-if="activePool==='corp'">
                   <b class="mono" :class="t.throttled?'stat-warn':''">{{fmtBytes(t.today_total_bytes)}}</b>
-                  <span class="muted mono">/{{t.effective_quota_gb>0?(t.effective_quota_gb+'G'):'不限'}}</span>
+                  <span class="muted">/{{t.effective_quota_gb>0?(t.effective_quota_gb+'G'):'不限'}}</span>
                   <span :class="t.ip_over?'stat-warn':'muted'"> · {{t.ip_count_24h||0}} IP</span>
                   <span v-if="t.access_count || t.proxy_ip_count || t.last_proxy_seen" class="copy-link" style="padding:1px 6px;font-size:11px;margin-left:4px" @click="showAccess(t)">明细</span>
                 </span>
@@ -960,7 +1342,7 @@
               </td>
               <td class="tok-ops">
                 <div class="row" style="justify-content:flex-end">
-                  <button class="sm" @click="rotateToken(t)" title="更换随机后缀，旧链接立即作废">重置</button>
+                  <button class="sm" @click="rotateToken(t)">重置</button>
                   <button class="sm" @click="toggleToken(t)">{{t.enabled?'禁用':'启用'}}</button>
                   <button class="sm" @click="openToken(t)">编辑</button>
                   <button class="sm danger" @click="delToken(t)">删除</button>
@@ -1086,11 +1468,7 @@
   <div v-if="tokenModal" class="modal-bg" @click.self="tokenModal=null">
     <div class="modal">
       <div class="sheet-grip"></div>
-      <div class="modal-hd">
-        <h2><span class="title-ico" v-html="icons.users"></span><span>{{tokenForm.id?'编辑':'新建'}}{{tokenForm.pool==='corp'?'企业员工账号':'订阅令牌'}}</span></h2>
-        <button class="modal-close" @click="tokenModal=null">×</button>
-      </div>
-
+      <h2><span class="title-ico" v-html="icons.users"></span><span>{{tokenForm.id?'编辑':'新建'}}{{tokenForm.pool==='corp'?'企业员工账号':'订阅令牌'}}</span></h2>
       <div class="grid2" v-if="tokenForm.pool==='corp'">
         <div><label>员工姓名 / 工号备注</label><input v-model="tokenForm.label" placeholder="如：张三 (海外运营)"></div>
         <div><label>所属部门</label><input v-model="tokenForm.dept" placeholder="如：小红书运营组 / 研发部"></div>
@@ -1099,31 +1477,21 @@
         <label>备注名称</label>
         <input v-model="tokenForm.label" placeholder="如：国内朋友A / 我-主力">
       </div>
-
       <div class="grid3" v-if="tokenForm.pool==='corp'">
-        <div><label>单日高速配额 GB (-1=全局 {{corpPolicy.default_daily_quota_gb}}G)</label>
-          <input v-model.number="tokenForm.daily_quota_gb" type="number" min="-1" step="0.5">
-        </div>
-        <div><label>超额限速覆盖 (空={{corpPolicy.default_throttle_rate}})</label>
-          <input class="mono" v-model="tokenForm.throttle_rate" placeholder="如 3mbps">
-        </div>
+        <div><label>单日高速配额 GB (-1=全局 {{corpPolicy.default_daily_quota_gb}}G)</label><input v-model.number="tokenForm.daily_quota_gb" type="number" min="-1" step="0.5"></div>
+        <div><label>超额限速覆盖 (空={{corpPolicy.default_throttle_rate}})</label><input class="mono" v-model="tokenForm.throttle_rate" placeholder="如 3mbps"></div>
         <div><label>小红书默认首选区</label>
           <select v-model="tokenForm.xhs_default_region">
             <option value="">默认首选 (US 美国)</option>
-            <option value="us">US 美国</option>
-            <option value="uk">UK 英国</option>
-            <option value="nz">NZ 新西兰</option>
-            <option value="it">IT 意大利</option>
+            <option value="us">US 美国</option><option value="uk">UK 英国</option>
+            <option value="nz">NZ 新西兰</option><option value="it">IT 意大利</option>
           </select>
         </div>
       </div>
 
-      <div class="between" style="margin-top:12px;margin-bottom:6px">
-        <label style="margin:0">限定国家 / 地区 <span class="muted" style="font-weight:400">(不勾选 = 允许全部地区)</span></label>
-        <a v-if="tokenForm.region_filter.length" href="javascript:;" style="font-size:12px" @click="tokenForm.region_filter=[]">清空已选 ({{tokenForm.region_filter.length}})</a>
-      </div>
+      <label>限定国家 / 地区 (不勾选 = 允许全部地区)</label>
       <div class="chip-box">
-        <label v-for="r in regionOpts" :key="r.v" class="pick-chip" :class="{on: tokenForm.region_filter.includes(r.v)}">
+        <label v-for="r in regionOpts" :key="r.v" class="pick-chip" :class="{on: (tokenForm.region_filter||[]).includes(r.v)}">
           <input type="checkbox" :value="r.v" v-model="tokenForm.region_filter">
           <span v-if="isWin" class="reg-code" :data-r="r.v" style="margin-right:2px">{{regCode(r.v)}}</span>
           <span v-else>{{flags[r.v]||''}}</span>
@@ -1131,12 +1499,9 @@
         </label>
       </div>
 
-      <div class="between" style="margin-top:12px;margin-bottom:6px">
-        <label style="margin:0">限定具体节点 <span class="muted" style="font-weight:400">(不勾选 = 不限；勾选后仅下发所选节点)</span></label>
-        <a v-if="tokenForm.node_filter.length" href="javascript:;" style="font-size:12px" @click="tokenForm.node_filter=[]">清空已选 ({{tokenForm.node_filter.length}})</a>
-      </div>
-      <div v-if="poolNodes.length" class="chip-box" style="max-height:168px;overflow-y:auto">
-        <label v-for="n in poolNodes" :key="n.id" class="pick-chip" :class="{on: tokenForm.node_filter.includes(n.id)}">
+      <label>限定具体节点 (不勾选 = 不限；勾选后仅下发所选节点)</label>
+      <div v-if="poolNodes.length" class="chip-box" style="max-height:165px;overflow-y:auto">
+        <label v-for="n in poolNodes" :key="n.id" class="pick-chip" :class="{on: (tokenForm.node_filter||[]).includes(n.id)}">
           <input type="checkbox" :value="n.id" v-model="tokenForm.node_filter">
           <span v-if="isWin" class="reg-code" :data-r="n.region" style="margin-right:2px">{{regCode(n.region)}}</span>
           <span v-else>{{flags[n.region]||''}}</span>
@@ -1147,14 +1512,14 @@
 
       <div class="grid3">
         <div><label>到期时间 (空=长期)</label><input v-model="tokenForm.expire_at" type="datetime-local"></div>
-        <div><label>IP 数告警上限 (0=不限)</label><input v-model="tokenForm.ip_limit" type="number" min="0" step="1" placeholder="如 3"></div>
-        <div><label>显示流量 GB (0=不限)</label><input v-model="tokenForm.traffic_limit_gb" type="number" min="0" step="1" placeholder="如 200"></div>
+        <div><label>IP 数告警上限 (0=不限)</label><input v-model="tokenForm.ip_limit" type="number" min="0" step="1"></div>
+        <div><label>显示流量 GB (0=不限)</label><input v-model="tokenForm.traffic_limit_gb" type="number" min="0" step="1"></div>
       </div>
       <div class="grid2">
         <div><label>Include 正则 (仅保留匹配项)</label><input class="mono" v-model="tokenForm.include_regex" placeholder="日本|香港"></div>
         <div><label>Exclude 正则 (剔除匹配项)</label><input class="mono" v-model="tokenForm.exclude_regex" placeholder="test|备用"></div>
       </div>
-      <div class="row" style="justify-content:flex-end;margin-top:18px;padding-top:12px;border-top:1px solid var(--border2)">
+      <div class="row" style="justify-content:flex-end;margin-top:16px">
         <button @click="tokenModal=null">取消</button>
         <button class="primary" @click="saveToken">保存令牌</button>
       </div>
@@ -1457,11 +1822,9 @@
         <input class="mono" v-model="officeIpsText" placeholder="如：111.9.33.25/32, 183.220.89.162/32">
 
         <label>📕 小红书运营允许切换的合规地区池 (物理剔除国内直连与香港，默认首项为美国)</label>
-        <div class="chip-box">
-          <label v-for="code in ['us','uk','nz','it','au','de','sg']" :key="code" class="pick-chip" :class="{on: (policyForm.xhs_allowed_regions||[]).includes(code)}">
-            <input type="checkbox" :value="code" v-model="policyForm.xhs_allowed_regions">
-            <span v-if="isWin" class="reg-code" :data-r="code">{{regCode(code)}}</span><span v-else>{{flags[code]||''}}</span>
-            <span>{{(regionOpts.find(r=>r.v===code)||{}).n||code}}</span>
+        <div class="row" style="gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
+          <label v-for="code in ['us','uk','nz','it','au','de','sg']" :key="code" style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--fg)">
+            <input type="checkbox" :value="code" v-model="policyForm.xhs_allowed_regions"> {{flags[code]||''}} {{(regionOpts.find(r=>r.v===code)||{}).n||code}}
           </label>
         </div>
 
@@ -1737,7 +2100,7 @@ createApp({
       showImport:false, importText:'', importResult:null, importing:false,
       selectedNodes:[], bulkBusy:false,
       collapsedRegions:{},
-      tokenModal:null, tokenForm:{},
+      tokenModal:null, tokenForm:{region_filter:[],node_filter:[]},
       copyModal:null, showPush:false, showPw:false, newPw:'',
       qrModal:null, accessModal:null, accessIps:[], accessProxyIps:[], officeIpsText:'', showBackup:false, restoreStage:null, validateResult:null, healthChecked:false,
       showTpl:false, tplTarget:'loon', tplContent:'', tplErr:'', tplHistory:[], selectedHistId:'',
@@ -1752,13 +2115,15 @@ createApp({
         {v:'amber',   s:'流金', n:'曜石流金'},
         {v:'neon',    s:'霓虹', n:'赛博霓虹'},
       ],
-      logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.15)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.8" fill="var(--accent)"/><circle cx="42" cy="18" r="4.2" fill="var(--accent2)"/><circle cx="42" cy="46" r="4.2" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="#fff"/></svg>`,
+      logoSvg: `<svg width="34" height="34" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><defs><linearGradient id="smbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#161d2e"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#smbg)" stroke="rgba(255,255,255,.12)" stroke-width="1.5"/><path d="M18 32L42 18v28L18 32z" fill="none" stroke="var(--accent)" stroke-width="3.8" stroke-linejoin="round"/><circle cx="18" cy="32" r="4.5" fill="var(--accent)"/><circle cx="42" cy="18" r="4" fill="var(--accent2)"/><circle cx="42" cy="46" r="4" fill="var(--accent2)"/><path d="M49 11l1.5 3.6L54 16.1l-3.5 1.5L49 21.2l-1.5-3.6-3.5-1.5 3.5-1.5z" fill="var(--accent)"/></svg>`,
+      flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',it:'🇮🇹',other:'🌐'},
+            isWin: /Windows/i.test(navigator.userAgent || ''),
       icons:{
         home:'<svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>',
         building:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 8h2m2 0h2M9 12h2m2 0h2M9 16h2m2 0h2"/></svg>',
-        sliders:'<svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--panel-solid)"/><circle cx="15" cy="12" r="2" fill="var(--panel-solid)"/><circle cx="10" cy="18" r="2" fill="var(--panel-solid)"/></svg>',
+        sliders:'<svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>',
         chart:'<svg viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>',
-        drive:'<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><circle cx="6" cy="7.5" r="1"/><circle cx="6" cy="16.5" r="1"/></svg>',
+        drive:'<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="7" rx="2"/><rect x="2" y="13" width="20" height="7" rx="2"/><line x1="6" y1="7.5" x2="6.01" y2="7.5"/><line x1="6" y1="16.5" x2="6.01" y2="16.5"/></svg>',
         layers:'<svg viewBox="0 0 24 24"><polygon points="12 3 2 8 12 13 22 8 12 3"/><polyline points="2 13 12 18 22 13"/><polyline points="2 17.5 12 22.5 22 17.5"/></svg>',
         eye:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
         clock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>',
@@ -1780,8 +2145,6 @@ createApp({
         moon:'<svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
         monitor:'<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
       },
-      flags:{jp:'🇯🇵',hk:'🇭🇰',us:'🇺🇸',sg:'🇸🇬',kr:'🇰🇷',au:'🇦🇺',nz:'🇳🇿',tw:'🇹🇼',uk:'🇬🇧',de:'🇩🇪',it:'🇮🇹',other:'🌐'},
-      isWin: /Windows/i.test(navigator.userAgent||''),
       subBase: location.origin,
       regionOpts:[{v:'jp',n:'日本'},{v:'hk',n:'香港'},{v:'us',n:'美国'},{v:'sg',n:'新加坡'},
         {v:'kr',n:'韩国'},{v:'au',n:'澳洲'},{v:'nz',n:'新西兰'},{v:'tw',n:'台湾'},
@@ -1986,6 +2349,7 @@ createApp({
       return body;
     },
     showToast(m,err){ this.toast=m; this.toastErr=!!err; setTimeout(()=>this.toast='',2000); },
+    regCode(r){ return ({jp:'JP',hk:'HK',us:'US',sg:'SG',kr:'KR',au:'AU',nz:'NZ',tw:'TW',uk:'UK',de:'DE',it:'IT',other:'GL'}[r]||(r||'GL').toUpperCase()); },
     regionName(r){ const n=(this.regionOpts.find(o=>o.v===r)||{}).n || r; return (this.flags[r]||'')+' '+n; },
     async checkMe(){
       try{
