@@ -1,4 +1,4 @@
-"""Atomic database ingestion. DNS is external and cannot share this transaction."""
+"""Atomic database ingestion with pool & multi_user support."""
 import json
 import models
 
@@ -7,19 +7,23 @@ class SyncConflict(ValueError):
     pass
 
 
-def sync_nodes(items, source_id="", mode="merge"):
+def sync_nodes(items, source_id="", mode="merge", pool=None, multi_user=None):
     results = []
+    pool_default = models.normalize_pool(pool) if pool else None
     with models.get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         matched_ids = set()
         for item in items:
             key = item.get("source_key", "") if source_id else ""
+            item_pool = models.normalize_pool(item.get("pool") or pool_default or "personal")
+            item_mu = (1 if item["multi_user"] else 0) if "multi_user" in item else (
+                (1 if multi_user else 0) if multi_user is not None else None
+            )
             row = None
             if source_id:
                 row = conn.execute("SELECT * FROM nodes WHERE source_id=? AND source_key=?",
                                    (source_id, key)).fetchone()
                 if row is None:
-                    # Adopt a pre-upgrade row only when there is one unambiguous candidate.
                     candidates = conn.execute(
                         "SELECT * FROM nodes WHERE COALESCE(source_id,'')='' AND "
                         "((name=? AND type=?) OR (server=? AND port=? AND type=?))",
@@ -40,27 +44,29 @@ def sync_nodes(items, source_id="", mode="merge"):
             params.pop("prikey", None)
             if row:
                 node_id = row["id"]
-                # Keep UI-owned name (for sourced rows), note, order, enabled, and region.
+                keep_pool = item_pool if ("pool" in item or pool_default) else row["pool"]
+                keep_mu = item_mu if item_mu is not None else row["multi_user"]
                 conn.execute(
                     """UPDATE nodes SET name=?,type=?,server=?,port=?,domain=?,real_ip=?,params=?,isp=?,
-                    source_id=?,source_key=?,source_active=1,updated_at=CURRENT_TIMESTAMP WHERE id=?""",
+                    source_id=?,source_key=?,source_active=1,pool=?,multi_user=?,updated_at=CURRENT_TIMESTAMP WHERE id=?""",
                     (row["name"] if row["source_id"] else item["name"], item["type"], item["server"],
                      item["port"], item.get("domain", row["domain"]), item.get("real_ip", row["real_ip"]),
                      json.dumps(params, ensure_ascii=False), item.get("isp", row["isp"]),
-                     source_id or row["source_id"], key or row["source_key"], node_id),
+                     source_id or row["source_id"], key or row["source_key"],
+                     keep_pool, keep_mu, node_id),
                 )
                 created = False
             else:
                 cur = conn.execute(
-                    """INSERT INTO nodes (name,type,server,port,domain,real_ip,region,params,isp,source_id,source_key)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    """INSERT INTO nodes (name,type,server,port,domain,real_ip,region,params,isp,source_id,source_key,pool,multi_user)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (item["name"], item["type"], item["server"], item["port"], item.get("domain", ""),
                      item.get("real_ip", ""), item.get("region", "other"), json.dumps(params, ensure_ascii=False),
-                     item.get("isp", ""), source_id, key),
+                     item.get("isp", ""), source_id, key, item_pool, item_mu or 0),
                 )
                 node_id, created = cur.lastrowid, True
             matched_ids.add(node_id)
-            results.append({"id": node_id, "created": created, "name": item["name"], "server": item["server"]})
+            results.append({"id": node_id, "created": created, "name": item["name"], "server": item["server"], "pool": item_pool})
         deactivated = 0
         if source_id and mode == "snapshot":
             placeholders = ",".join("?" for _ in matched_ids)

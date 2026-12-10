@@ -20,6 +20,7 @@ REGION_HINTS = [
     ("tw", ["台湾", "台北", "tw", "taiwan", "taipei", "🇹🇼"]),
     ("uk", ["英国", "伦敦", "uk", "united kingdom", "london", "🇬🇧"]),
     ("de", ["德国", "法兰克福", "de", "germany", "frankfurt", "🇩🇪"]),
+    ("it", ["意大利", "米兰", "罗马", "it", "italy", "milan", "rome", "🇮🇹"]),
 ]
 
 

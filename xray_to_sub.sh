@@ -379,8 +379,8 @@ fi
 info "推送到 $SUB_API ..."
 MODE=snapshot
 [[ "${CLEANUP_OLD:-1}" == 0 ]] && MODE=merge
-PAYLOAD=$(jq -n --arg source "${SOURCE_ID:-${NODE_NAME}:xray}" --arg mode "$MODE" --argjson nodes "$NODES_JSON" \
-  '{sync_version:1,source_id:$source,mode:$mode,nodes:$nodes}') || exit 1
+PAYLOAD=$(jq -n --arg source "${SOURCE_ID:-${NODE_NAME}:xray}" --arg mode "$MODE" --arg pool "${NODE_POOL:-}" --arg mu "${MULTI_USER:-}" --argjson nodes "$NODES_JSON" \
+  '({sync_version:1,source_id:$source,mode:$mode,nodes:$nodes} + (if $pool != "" then {pool:$pool} else {} end) + (if $mu != "" then {multi_user:($mu=="1")} else {} end))') || exit 1
 declare -F push_subscription_nodes >/dev/null || { err "请同时更新 common_lib.sh"; exit 1; }
 push_subscription_nodes "$PAYLOAD" || exit 1
 ok "完成！原节点 ID、备注及人工启停设置保留。"

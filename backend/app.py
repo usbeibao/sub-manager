@@ -17,7 +17,20 @@ from api.sub import bp as sub_bp
 from api.templates import bp as templates_bp
 from api.backup import bp as backup_bp
 from api.report import bp as report_bp
+from api.corp import bp as corp_bp
 import api.templates as templates_mod
+
+
+def _load_templates_from(subdir):
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), subdir)
+    mapping = {"loon": "loon.lcf", "quanx": "quantumult.conf", "clash": "clash.yaml", "shadowrocket": "shadowrocket.conf"}
+    out = {}
+    for target, fname in mapping.items():
+        path = os.path.join(base, fname)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                out[target] = f.read()
+    return out
 
 
 def _load_default_templates():
@@ -73,8 +86,11 @@ def create_app():
 
     # 加载并初始化默认模板 (用户真实配置)
     defaults = _load_default_templates()
+    corp_defaults = _load_templates_from("templates_corp")
     templates_mod.DEFAULTS = defaults
-    models.init_templates(defaults)
+    templates_mod.CORP_DEFAULTS = corp_defaults
+    models.init_templates(defaults, pool="personal")
+    models.init_templates(corp_defaults, pool="corp")
     models.init_clash_rules()
 
     # ---- 管理员登录 ----
@@ -106,6 +122,7 @@ def create_app():
             "nodes": models.list_nodes(),
             "tokens": models.list_tokens(),
             "push_token": auth.get_push_token(),
+            "corp_policy": models.get_corp_policy(),
         })
 
     @app.after_request
@@ -157,6 +174,7 @@ def create_app():
     app.register_blueprint(templates_bp)
     app.register_blueprint(backup_bp)
     app.register_blueprint(report_bp)
+    app.register_blueprint(corp_bp)
 
     # ---- 前端静态文件 (Vue 打包后放 /app/static) ----
     @app.get("/")

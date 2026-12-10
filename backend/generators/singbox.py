@@ -141,7 +141,7 @@ def node_to_outbound(n, counter=None):
     return None
 
 
-def generate(nodes):
+def generate(nodes, pool="personal", xhs_default_region="", xhs_allowed_regions=None):
     counter = {}
     proxy_obs = []
     region_tags = {}
@@ -153,10 +153,12 @@ def generate(nodes):
 
     all_tags = [o["tag"] for o in proxy_obs]
     region_group_obs = []
-    region_group_names = []
-    for r in sort_regions(region_tags.keys()):
+    region_group_map = {}
+    corp_order = ["us", "hk", "au", "uk", "nz", "it", "sg", "de", "jp", "kr", "tw", "other"]
+    ordered_regs = sorted(region_tags.keys(), key=lambda r: corp_order.index(r) if r in corp_order else 99) if pool == "corp" else sort_regions(region_tags.keys())
+    for r in ordered_regs:
         gname = f"{region_label(r)}节点"
-        region_group_names.append(gname)
+        region_group_map[r] = gname
         region_group_obs.append({
             "type": "urltest",
             "tag": gname,
@@ -165,26 +167,41 @@ def generate(nodes):
             "interval": "5m",
             "tolerance": 50,
         })
+    region_group_names = list(region_group_map.values())
 
-    outbounds = [
-        {
-            "type": "selector",
-            "tag": "🚀 节点选择",
-            "outbounds": (["♻️ 自动选择"] + region_group_names + all_tags + ["direct"]) if all_tags else ["direct"],
-        },
-    ]
-    if all_tags:
-        outbounds.append({
-            "type": "urltest",
-            "tag": "♻️ 自动选择",
-            "outbounds": all_tags,
-            "url": CHECK_URL,
-            "interval": "5m",
-            "tolerance": 50,
-        })
+    if pool == "corp":
+        main_choices = (region_group_names + all_tags) if all_tags else ["direct"]
+        allowed_xhs = xhs_allowed_regions or ["us", "uk", "nz", "it"]
+        xhs_choices = [region_group_map[r] for r in allowed_xhs if r in region_group_map and r != "hk"]
+        pref_g = region_group_map.get((xhs_default_region or "").lower())
+        if pref_g and pref_g in xhs_choices:
+            xhs_choices = [pref_g] + [x for x in xhs_choices if x != pref_g]
+        outbounds = [
+            {"type": "selector", "tag": "🚀 节点选择", "outbounds": main_choices},
+            {"type": "selector", "tag": "📕 小红书运营", "outbounds": xhs_choices or ["block"]},
+        ]
+    else:
+        outbounds = [
+            {
+                "type": "selector",
+                "tag": "🚀 节点选择",
+                "outbounds": (["♻️ 自动选择"] + region_group_names + all_tags + ["direct"]) if all_tags else ["direct"],
+            },
+        ]
+        if all_tags:
+            outbounds.append({
+                "type": "urltest",
+                "tag": "♻️ 自动选择",
+                "outbounds": all_tags,
+                "url": CHECK_URL,
+                "interval": "5m",
+                "tolerance": 50,
+            })
     outbounds.extend(region_group_obs)
     outbounds.extend(proxy_obs)
     outbounds.append({"type": "direct", "tag": "direct"})
+    if pool == "corp":
+        outbounds.append({"type": "block", "tag": "block"})
 
     config = {
         "log": {"level": "info", "timestamp": True},
@@ -246,6 +263,7 @@ def generate(nodes):
                 {"protocol": "dns", "action": "hijack-dns"},
                 {"ip_is_private": True, "outbound": "direct"},
                 {"rule_set": ["geosite-ads"], "action": "reject"},
+                *([{"domain_suffix": ["xiaohongshu.com", "xhscdn.com", "xhslink.com"], "outbound": "📕 小红书运营"}] if pool == "corp" else []),
                 {"rule_set": ["geosite-cn", "geoip-cn"], "outbound": "direct"},
             ],
             "final": "🚀 节点选择",

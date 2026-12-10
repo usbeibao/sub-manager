@@ -124,7 +124,7 @@ def filter_nodes_by_regex(nodes, include=None, exclude=None):
 REGION_NAMES = {
     "jp": "日本", "hk": "香港", "us": "美国", "sg": "新加坡",
     "kr": "韩国", "au": "澳大利亚", "nz": "新西兰", "tw": "台湾",
-    "uk": "英国", "de": "德国", "other": "其他",
+    "uk": "英国", "de": "德国", "it": "意大利", "other": "其他",
 }
 
 
@@ -179,12 +179,13 @@ REGION_FILTER_REGEX = {
     "tw": "(?i)(台湾|tw|taiwan)",
     "uk": "(?i)(英国|uk|united\\s?kingdom)",
     "de": "(?i)(德国|de|germany)",
+    "it": "(?i)(意大利|it|italy|milan|rome)",
 }
 
 
 
 # 订阅地区排序：用于配置里的地区组展示，避免节点多时主选择组堆满单节点
-REGION_ORDER = ["hk", "jp", "us", "sg", "tw", "kr", "au", "nz", "uk", "de", "other"]
+REGION_ORDER = ["hk", "jp", "us", "sg", "tw", "kr", "au", "nz", "uk", "de", "it", "other"]
 
 def sort_regions(regions):
     order = {r: i for i, r in enumerate(REGION_ORDER)}
@@ -212,3 +213,42 @@ def placeholder_if_empty(nodes):
 
 def is_placeholder(n):
     return n.get("id") == -1
+
+
+def derive_user_password(client_uuid):
+    """由员工专属 UUID 确定性派生 22 位高熵密码 (供 Hy2 / Trojan / TUIC 多用户使用)。"""
+    import hashlib
+    return hashlib.sha256(f"sm-corp-pw:{client_uuid}".encode()).hexdigest()[:22]
+
+
+def bind_nodes_for_token(nodes, tok):
+    """
+    双空间硬边界 + 一人一码专属凭证注入:
+      1. 强制校验 node.pool == tok.pool，严禁跨池串流；
+      2. 若为企业空间且节点开启 multi_user=1，自动将节点密钥替换为该员工专属 client_uuid / 派生密码。
+    """
+    tok_pool = "corp" if (tok or {}).get("pool") == "corp" else "personal"
+    c_uuid = ((tok or {}).get("client_uuid") or "").strip()
+    c_pw = derive_user_password(c_uuid) if c_uuid else ""
+
+    bound = []
+    for n in nodes:
+        n_pool = "corp" if n.get("pool") == "corp" else "personal"
+        if n_pool != tok_pool:
+            continue
+        if tok_pool == "corp" and c_uuid and n.get("multi_user"):
+            nc = dict(n)
+            p = dict(n.get("params") or {})
+            ntype = TYPE_TO_CAP.get(n.get("type"), n.get("type"))
+            if ntype in ("reality", "vless", "vmess"):
+                p["uuid"] = c_uuid
+            elif ntype == "tuic":
+                p["uuid"] = c_uuid
+                p["password"] = c_pw
+            elif ntype in ("hysteria2", "trojan"):
+                p["password"] = c_pw
+            nc["params"] = p
+            bound.append(nc)
+        else:
+            bound.append(n)
+    return bound

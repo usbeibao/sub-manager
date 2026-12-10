@@ -1,11 +1,25 @@
 """
 Clash / Mihomo YAML 生成器 (Clash Verge)
-固定分组模式: 按 region 字段自动归地区组, 手动列节点。
-流媒体走全地区兜底(fallback), 对齐用户 Loon 现状。
-港台流媒体候选 = 香港+台湾。规则用 GEOSITE 内置。
+支持 Mihomo 动态分组与 Classic 展开双模式；自动裁剪当前无匹配节点的空地区组；
+针对企业空间「📕 小红书运营」支持按员工首选合规区置顶，且无合规节点时锁死 REJECT 防属地穿帮。
 """
+import re as _re
 import yaml
-from .common import region_label, node_display_name, REGION_FILTER_REGEX, sort_regions
+from .common import region_label, node_display_name, sort_regions
+
+REGION_EMOJI_MAP = {
+    "us": "🇺🇸 美国",
+    "hk": "🇭🇰 香港",
+    "au": "🇦🇺 澳洲",
+    "uk": "🇬🇧 英国",
+    "nz": "🇳🇿 新西兰",
+    "it": "🇮🇹 意大利",
+    "de": "🇩🇪 德国",
+    "jp": "🇯🇵 日本",
+    "sg": "🇸🇬 新加坡",
+    "kr": "🇰🇷 韩国",
+    "tw": "🇹🇼 台湾",
+}
 
 
 def _name(node, counter=None):
@@ -67,7 +81,6 @@ def node_to_clash(n, counter=None):
     return None
 
 
-# target 特殊值映射 (地区码→组名 在 generate 里动态处理; 特殊词如下)
 SPECIAL_TARGETS = {
     "兜底": "🔄 兜底后备",
     "节点选择": "🚀 节点选择",
@@ -80,14 +93,7 @@ SPECIAL_TARGETS = {
 CHECK_URL = "http://www.gstatic.com/generate_204"
 
 
-def generate_from_template(nodes, template, classic=False):
-    """
-    模板模式: 用户提供完整 Clash 配置模板。
-      {{PROXIES}} -> 所有节点完整 YAML 定义
-    地区组用 mihomo 的 include-all:true + filter:正则 (动态匹配, 零维护)。
-    classic=True: 把 include-all+filter 组展开成显式 proxies 列表(老核兼容)。
-    """
-    import re as _re
+def generate_from_template(nodes, template, classic=False, xhs_default_region="", xhs_allowed_regions=None):
     proxies = []
     _counter = {}
     for n in nodes:
@@ -111,71 +117,92 @@ def generate_from_template(nodes, template, classic=False):
         out.append(line)
     result = "\n".join(out)
 
-    if not classic:
-        return result  # mihomo: include-all/filter 原样保留
-
-    # classic: include-all+filter 组展开成显式节点列表(老核不支持include-all)
-    # 并做 subconverter 式动态: 空地区组删除 + 清理所有引用
     try:
         cfg = yaml.safe_load(result)
     except yaml.YAMLError:
         return result
-    if not isinstance(cfg, dict) or "proxy-groups" not in cfg:
+    if not isinstance(cfg, dict) or "proxy-groups" not in cfg or not isinstance(cfg["proxy-groups"], list):
         return result
-    valid = {p["name"] for p in cfg.get("proxies", []) if isinstance(p, dict)}
 
-    removed = set()  # 被删除的空组名
+    valid_names = [p["name"] for p in cfg.get("proxies", []) if isinstance(p, dict) and p.get("name")]
+
+    # 若指定了企业小红书白名单地区或员工默认首选地区，动态调整「📕 小红书运营」候选列表
+    allowed_group_names = None
+    if xhs_allowed_regions:
+        allowed_group_names = [REGION_EMOJI_MAP[r] for r in xhs_allowed_regions if r in REGION_EMOJI_MAP]
+    preferred_xhs_group = REGION_EMOJI_MAP.get((xhs_default_region or "").lower())
+
+    removed = set()
     kept_groups = []
     for g in cfg["proxy-groups"]:
+        if not isinstance(g, dict):
+            continue
+        if g.get("name") == "📕 小红书运营":
+            cand = list(allowed_group_names) if allowed_group_names else list(g.get("proxies", []))
+            # 严禁混入 DIRECT 或香港组
+            cand = [x for x in cand if x not in ("DIRECT", "🇭🇰 香港", "香港节点")]
+            if preferred_xhs_group and preferred_xhs_group in cand:
+                cand = [preferred_xhs_group] + [x for x in cand if x != preferred_xhs_group]
+            g["proxies"] = cand
+
         if g.get("include-all"):
-            pat = g.pop("filter", None)
-            g.pop("include-all", None)
+            pat = g.get("filter")
             if pat:
                 try:
-                    matched = [nm for nm in valid if _re.search(pat, nm)]
+                    matched = [nm for nm in valid_names if _re.search(pat, nm)]
                 except _re.error:
                     matched = []
             else:
-                matched = list(valid)
-            existing = g.get("proxies", [])
-            g["proxies"] = existing + matched
-            # 空组(无任何成员): 标记删除
-            if not g["proxies"]:
+                matched = list(valid_names)
+
+            if not matched and not g.get("proxies"):
                 removed.add(g["name"])
                 continue
+            if classic:
+                g.pop("filter", None)
+                g.pop("include-all", None)
+                g["proxies"] = list(g.get("proxies", [])) + matched
         kept_groups.append(g)
 
-    # 迭代清理引用: 删除组后, 某组可能因引用全是被删组而再次变空, 循环到稳定
+    # 迭代清理被删空地区组的引用
     changed = True
     while changed:
         changed = False
         survivors = []
         for g in kept_groups:
-            if g["name"] in removed:
+            gname = g.get("name")
+            if gname in removed:
+                continue
+            if g.get("include-all"):
+                survivors.append(g)
                 continue
             new_proxies = [p for p in g.get("proxies", []) if p not in removed]
             if new_proxies != g.get("proxies", []):
                 g["proxies"] = new_proxies
-            # select/url-test 组清空后无意义: 删除并标记(下轮清理引用)
             if not new_proxies:
-                removed.add(g["name"])
+                if gname == "📕 小红书运营":
+                    # 防穿帮死锁：若当前无任何小红书合规地区节点，宁可 REJECT 阻断也绝不回退直连/香港
+                    g["proxies"] = ["REJECT"]
+                    survivors.append(g)
+                    continue
+                removed.add(gname)
                 changed = True
                 continue
             survivors.append(g)
         kept_groups = survivors
 
     cfg["proxy-groups"] = kept_groups
+    surviving_names = {g.get("name") for g in kept_groups if isinstance(g, dict)}
+    fallback_target = "🚀 节点选择" if "🚀 节点选择" in surviving_names else "DIRECT"
 
-    # rules 里引用了被删组的, 重定向到 DIRECT (避免规则指向不存在的组)
     if "rules" in cfg and removed:
         new_rules = []
         for r in cfg["rules"]:
             parts = [x.strip() for x in str(r).split(",")]
-            # 规则目标通常是最后一段(或no-resolve前一段)
             if len(parts) >= 2:
                 tgt_idx = -2 if parts[-1] == "no-resolve" else -1
                 if parts[tgt_idx] in removed:
-                    parts[tgt_idx] = "DIRECT"
+                    parts[tgt_idx] = "REJECT" if "xiaohongshu" in str(r).lower() else fallback_target
                     r = ",".join(parts)
             new_rules.append(r)
         cfg["rules"] = new_rules
@@ -183,13 +210,17 @@ def generate_from_template(nodes, template, classic=False):
     return yaml.dump(cfg, allow_unicode=True, sort_keys=False, default_flow_style=False)
 
 
-def generate(nodes, extra_subconverter_yaml=None, clash_rules=None, template=None, classic=False):
-    # 有模板则走模板模式 (用户完整配置 + 占位符填节点)
+def generate(nodes, extra_subconverter_yaml=None, clash_rules=None, template=None, classic=False,
+             xhs_default_region="", xhs_allowed_regions=None):
     if template and "{{" in template:
-        return generate_from_template(nodes, template, classic=classic)
+        return generate_from_template(
+            nodes, template, classic=classic,
+            xhs_default_region=xhs_default_region,
+            xhs_allowed_regions=xhs_allowed_regions,
+        )
 
     proxies = []
-    node_region = {}  # name -> region
+    node_region = {}
     _counter = {}
     for n in nodes:
         c = node_to_clash(n, _counter)
@@ -208,21 +239,18 @@ def generate(nodes, extra_subconverter_yaml=None, clash_rules=None, template=Non
             pass
 
     names = [p["name"] for p in proxies]
-
-    # 按 region 归地区组
     region_members = {}
     for name, r in node_region.items():
         region_members.setdefault(r, []).append(name)
 
     groups = []
     region_group_names = []
-    region_group_map = {}  # region -> 组名
+    region_group_map = {}
     for r in sort_regions(region_members.keys()):
         gname = f"{region_label(r)}节点"
         region_group_map[r] = gname
         region_group_names.append(gname)
 
-    # 主选择组只放自动/兜底/地区组，不再直接塞所有单节点，节点多时界面更干净
     groups.append({"name": "🚀 节点选择", "type": "select",
                    "proxies": ["♻️ 自动选择", "🔄 兜底后备"] + region_group_names})
     groups.append({"name": "♻️ 自动选择", "type": "url-test",
@@ -237,27 +265,20 @@ def generate(nodes, extra_subconverter_yaml=None, clash_rules=None, template=Non
     stream_choices = ["🔄 兜底后备", "🚀 节点选择"] + region_group_names
     groups.append({"name": "流媒体", "type": "select", "proxies": stream_choices})
 
-    ht_groups = []
-    for r in ("hk", "tw"):
-        if r in region_group_map:
-            ht_groups.append(region_group_map[r])
-    ht_choices = ht_groups + ["🔄 兜底后备", "🚀 节点选择"]
-    groups.append({"name": "港台流媒体", "type": "select", "proxies": ht_choices})
-
+    ht_groups = [region_group_map[r] for r in ("hk", "tw") if r in region_group_map]
+    groups.append({"name": "港台流媒体", "type": "select", "proxies": ht_groups + ["🔄 兜底后备", "🚀 节点选择"]})
     groups.append({"name": "🐟 漏网之鱼", "type": "select",
                    "proxies": ["🚀 节点选择", "🔄 兜底后备", "DIRECT"]})
 
-    # 解析规则目标: 地区码→该地区组名(不存在则兜底); 特殊词→映射; 其它原样(需是已存在组)
     def resolve_target(t):
-        if t in region_group_map:        # 地区码如 us/hk
+        if t in region_group_map:
             return region_group_map[t]
-        if t in SPECIAL_TARGETS:         # 特殊词
+        if t in SPECIAL_TARGETS:
             return SPECIAL_TARGETS[t]
-        # 已是组名(如"美国节点"/"流媒体")且存在
         existing = {g["name"] for g in groups}
         if t in existing or t in ("DIRECT", "REJECT"):
             return t
-        return "🔄 兜底后备"              # 兜底: 指向不存在的目标时回退
+        return "🔄 兜底后备"
 
     rules_def = clash_rules if clash_rules is not None else []
     rules = []
@@ -286,5 +307,4 @@ def generate(nodes, extra_subconverter_yaml=None, clash_rules=None, template=Non
 
 
 def generate_nodes(nodes):
-    """Clash 节点订阅：最小可导入配置，只含节点和地区分组。"""
     return generate(nodes, template=None, classic=True)

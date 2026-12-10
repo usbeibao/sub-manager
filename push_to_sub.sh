@@ -44,8 +44,8 @@ build_json() {
         {name:($name+"-SS"),source_key:"ss",type:"shadowsocks",port:$sp,params:{method:"chacha20-ietf-poly1305",password:$sw}}
       ] | map(. + {server:$ip,region:$region} + (if $domain!="" then {domain:$domain,ip:$ip} else {} end)))' <<< "$nodes")
   fi
-  jq -n --arg source "$SOURCE_ID" --arg mode "$SYNC_MODE" --argjson nodes "$nodes" \
-    '{sync_version:1,source_id:$source,mode:$mode,nodes:$nodes}'
+  jq -n --arg source "$SOURCE_ID" --arg mode "$SYNC_MODE" --arg pool "${NODE_POOL:-}" --arg mu "${MULTI_USER:-}" --argjson nodes "$nodes" \
+    '({sync_version:1,source_id:$source,mode:$mode,nodes:$nodes} + (if $pool != "" then {pool:$pool} else {} end) + (if $mu != "" then {multi_user:($mu=="1")} else {} end))'
 }
 
 payload=$(build_json)  # Build and validate before any HTTP call.

@@ -1,11 +1,4 @@
-"""
-模板管理 API (管理员)
-  GET  /api/admin/templates/<target>                  取当前模板内容 + 历史版本列表
-  PUT  /api/admin/templates/<target>                  静态沙盒校验通过后保存模板 (自动备份旧版)
-  POST /api/admin/templates/<target>/reset            恢复默认模板 (自动备份旧版)
-  GET  /api/admin/templates/<target>/history/<hid>    查看指定历史版本内容
-  POST /api/admin/templates/<target>/rollback/<hid>   一键回滚到指定历史版本
-"""
+"""模板管理 API — 支持 personal / corp 双空间独立模板与 10 版本回滚"""
 from flask import Blueprint, request, jsonify
 
 import models
@@ -15,16 +8,25 @@ from template_safety import sanitize_template
 bp = Blueprint("templates", __name__)
 
 PLACEHOLDER = "{{NODES}}"
-DEFAULTS = {}  # 由 app.py 启动时填入
+DEFAULTS = {}
+CORP_DEFAULTS = {}
 
 
-def _sandbox_validate_template(target, content):
-    """在落库前用真实/样本节点试渲染并校验结构，拦截缩进错误或悬空策略组引用。"""
-    sample_nodes = models.list_nodes(only_enabled=True)
+def _req_pool():
+    p = request.args.get("pool") or (request.get_json(silent=True) or {}).get("pool")
+    return "corp" if p == "corp" else "personal"
+
+
+def _defaults_for(pool):
+    return CORP_DEFAULTS if pool == "corp" else DEFAULTS
+
+
+def _sandbox_validate_template(target, content, pool="personal"):
+    sample_nodes = models.list_nodes(only_enabled=True, pool=pool)
     if not sample_nodes:
         sample_nodes = [{
-            "id": 1, "name": "sandbox-jp", "type": "reality", "server": "198.51.100.1",
-            "port": 443, "region": "jp", "isp": "DMIT", "enabled": True,
+            "id": 1, "name": "sandbox-us", "type": "reality", "server": "198.51.100.1",
+            "port": 443, "region": "us" if pool == "corp" else "jp", "isp": "DMIT", "enabled": True, "pool": pool,
             "params": {"uuid": "00000000-0000-0000-0000-000000000000", "pbk": "a" * 43, "sni": "example.com", "sid": "01ab"},
         }]
 
@@ -70,23 +72,27 @@ def _sandbox_validate_template(target, content):
 @bp.get("/api/admin/templates/<target>")
 @admin_required
 def get_template(target):
-    content = models.get_template(target)
+    pool = _req_pool()
+    content = models.get_template(target, pool=pool)
     req_ph = "{{PROXIES}}" if target == "clash" else PLACEHOLDER
     return jsonify({
         "target": target,
+        "pool": pool,
         "content": content or "",
         "has_placeholder": req_ph in (content or ""),
-        "history": models.list_template_history(target),
+        "history": models.list_template_history(target, pool=pool),
     })
 
 
 @bp.put("/api/admin/templates/<target>")
 @admin_required
 def save_template(target):
+    pool = _req_pool()
+    defs = _defaults_for(pool)
     data = request.get_json(force=True) or {}
     content = data.get("content", "")
     note = data.get("note", "")
-    if target not in DEFAULTS:
+    if target not in defs:
         return jsonify({"error": "不支持的模板类型"}), 400
     if not isinstance(content, str) or not content.strip():
         return jsonify({"error": "模板内容不能为空"}), 400
@@ -99,27 +105,30 @@ def save_template(target):
         if PLACEHOLDER not in content:
             return jsonify({"error": f"模板必须包含占位符 {PLACEHOLDER}"}), 400
 
-    err = _sandbox_validate_template(target, content)
+    err = _sandbox_validate_template(target, content, pool=pool)
     if err:
         return jsonify({"error": err}), 400
 
-    models.set_template(target, content, record_history=True, note=note or "手动编辑前备份")
-    return jsonify({"ok": True, "history": models.list_template_history(target)})
+    models.set_template(target, content, record_history=True, note=note or "手动编辑前备份", pool=pool)
+    return jsonify({"ok": True, "pool": pool, "history": models.list_template_history(target, pool=pool)})
 
 
 @bp.post("/api/admin/templates/<target>/reset")
 @admin_required
 def reset_template(target):
-    if target not in DEFAULTS:
+    pool = _req_pool()
+    defs = _defaults_for(pool)
+    if target not in defs:
         return jsonify({"error": "无默认模板"}), 404
-    models.set_template(target, DEFAULTS[target], record_history=True, note="恢复默认前备份")
-    return jsonify({"ok": True, "history": models.list_template_history(target)})
+    models.set_template(target, defs[target], record_history=True, note="恢复默认前备份", pool=pool)
+    return jsonify({"ok": True, "pool": pool, "history": models.list_template_history(target, pool=pool)})
 
 
 @bp.get("/api/admin/templates/<target>/history/<int:hist_id>")
 @admin_required
 def get_template_history_detail(target, hist_id):
-    item = models.get_template_history_item(target, hist_id)
+    pool = _req_pool()
+    item = models.get_template_history_item(target, hist_id, pool=pool)
     if not item:
         return jsonify({"error": "历史版本不存在"}), 404
     return jsonify(item)
@@ -128,17 +137,17 @@ def get_template_history_detail(target, hist_id):
 @bp.post("/api/admin/templates/<target>/rollback/<int:hist_id>")
 @admin_required
 def rollback_template(target, hist_id):
-    item = models.get_template_history_item(target, hist_id)
+    pool = _req_pool()
+    item = models.get_template_history_item(target, hist_id, pool=pool)
     if not item:
         return jsonify({"error": "历史版本不存在"}), 404
-    err = _sandbox_validate_template(target, item["content"])
+    err = _sandbox_validate_template(target, item["content"], pool=pool)
     if err:
         return jsonify({"error": err}), 400
-    models.set_template(target, item["content"], record_history=True, note=f"回滚至 #{hist_id} 前备份")
-    return jsonify({"ok": True, "content": item["content"], "history": models.list_template_history(target)})
+    models.set_template(target, item["content"], record_history=True, note=f"回滚至 #{hist_id} 前备份", pool=pool)
+    return jsonify({"ok": True, "pool": pool, "content": item["content"], "history": models.list_template_history(target, pool=pool)})
 
 
-# ---- 保留兼容接口 ----
 @bp.get("/api/admin/clash-rules")
 @admin_required
 def get_clash_rules():

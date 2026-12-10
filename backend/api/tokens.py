@@ -1,11 +1,4 @@
-"""
-Token (订阅令牌) 管理 API — 全部需管理员
-  GET    /api/admin/tokens            列表
-  POST   /api/admin/tokens            新建 (返回 token 串)
-  PUT    /api/admin/tokens/<id>       编辑 (label/filter/expire)
-  POST   /api/admin/tokens/<id>/toggle 启用/禁用 (吊销)
-  DELETE /api/admin/tokens/<id>       删除
-"""
+"""Token (订阅令牌) 管理 API — 支持 personal / corp 双空间"""
 from flask import Blueprint, request, jsonify
 
 import models
@@ -17,9 +10,8 @@ bp = Blueprint("tokens", __name__)
 @bp.get("/api/admin/tokens")
 @admin_required
 def list_tokens():
-    toks = models.list_tokens()
-    # 不在列表里暴露完整 token? 这里管理员可见, 返回完整, 前端可点击复制
-    return jsonify(toks)
+    pool = request.args.get("pool")
+    return jsonify(models.list_tokens(pool=pool if pool in ("personal", "corp") else None))
 
 
 @bp.post("/api/admin/tokens")
@@ -35,6 +27,11 @@ def create_token():
         exclude_regex=data.get("exclude_regex", ""),
         traffic_limit_gb=data.get("traffic_limit_gb", 0),
         ip_limit=data.get("ip_limit", 0),
+        pool=data.get("pool", "personal"),
+        dept=data.get("dept", ""),
+        daily_quota_gb=data.get("daily_quota_gb", -1),
+        throttle_rate=data.get("throttle_rate", ""),
+        xhs_default_region=data.get("xhs_default_region", ""),
     )
     return jsonify({"token": token_str}), 201
 
@@ -53,6 +50,10 @@ def update_token(token_id):
         exclude_regex=data.get("exclude_regex"),
         traffic_limit_gb=data.get("traffic_limit_gb"),
         ip_limit=data.get("ip_limit"),
+        dept=data.get("dept"),
+        daily_quota_gb=data.get("daily_quota_gb"),
+        throttle_rate=data.get("throttle_rate"),
+        xhs_default_region=data.get("xhs_default_region"),
     )
     return jsonify({"ok": True})
 
@@ -60,7 +61,6 @@ def update_token(token_id):
 @bp.get("/api/admin/tokens/<int:token_id>/ips")
 @admin_required
 def token_ips(token_id):
-    """该 token 访问过的 IP 明细 (首次/最后/次数)"""
     return jsonify({"ips": models.token_ips(token_id)})
 
 
@@ -78,10 +78,12 @@ def delete_token(token_id):
     models.delete_token(token_id)
     return jsonify({"ok": True})
 
+
 @bp.post("/api/admin/tokens/<int:token_id>/rotate")
 @admin_required
 def rotate_token_api(token_id):
-    new_tok = models.rotate_token(token_id)
+    data = request.get_json(silent=True) or {}
+    new_tok = models.rotate_token(token_id, rotate_uuid=bool(data.get("rotate_uuid", False)))
     if not new_tok:
         return jsonify({"error": "token 不存在"}), 404
     return jsonify({"ok": True, "token": new_tok})

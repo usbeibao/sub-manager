@@ -34,7 +34,8 @@ class BackendTests(unittest.TestCase):
         models.DB_PATH = str(Path(self.tmp.name)/'sub.db')
         models.init_db()
         import api.templates
-        models.init_templates(api.templates.DEFAULTS)
+        models.init_templates(api.templates.DEFAULTS, pool='personal')
+        models.init_templates(api.templates.CORP_DEFAULTS, pool='corp')
         self.client = app.test_client()
         with self.client.session_transaction() as session:
             session['is_admin'] = True
@@ -438,6 +439,89 @@ class BackendTests(unittest.TestCase):
                 resolv.read_text(encoding='utf-8').strip().splitlines(),
                 ['nameserver 2606:4700:4700::1111', 'nameserver 2001:4860:4860::8888', 'nameserver 2606:4700:4700::1001'],
             )
+
+
+
+    def test_p8_corp_pool_isolation_xhs_and_agent_quota(self):
+        from generators import node_validator
+        # 1. 物理隔离校验: 个人池节点(jp) 与 企业池节点(us, hk, multi_user=True)
+        models.create_node(dict(name='my-dmit-jp', type='reality', server='198.51.100.10', port=443,
+                                region='jp', pool='personal', params=dict(uuid='personal-shared-uuid', pbk='a'*43, sni='apple.com')))
+        models.create_node(dict(name='tff-sjc-1', type='reality', server='198.51.100.20', port=28513,
+                                region='us', pool='corp', multi_user=True, params=dict(uuid='node-default-uuid', pbk='b'*43, sni='gateway.icloud.com')))
+        models.create_node(dict(name='tff-hk-1', type='reality', server='198.51.100.30', port=443,
+                                region='hk', pool='corp', multi_user=True, params=dict(uuid='node-hk-uuid', pbk='c'*43, sni='gateway.icloud.com')))
+
+        tok_personal = models.create_token(label='frank-self', pool='personal')
+        r_batch = self.client.post('/api/admin/corp/tokens/batch', json={
+            'text': '张三,海外运营,5,us\n李四,技术研发,10,it'
+        })
+        self.assertEqual(r_batch.status_code, 201)
+        self.assertEqual(r_batch.json['created_count'], 2)
+        u1, u2 = r_batch.json['tokens'][0], r_batch.json['tokens'][1]
+        self.assertNotEqual(u1['client_uuid'], u2['client_uuid'])
+
+        # 个人 Token 绝不会看到企业节点；企业员工绝不会看到个人 DMIT 节点，且各自注入专属 UUID
+        sub_p = self.client.get(f"/sub/{tok_personal}?target=clash").data.decode()
+        self.assertIn('198.51.100.10', sub_p)
+        self.assertNotIn('198.51.100.20', sub_p)
+
+        sub_u1 = self.client.get(f"/sub/{u1['token']}/clash.yaml").data.decode()
+        sub_u2 = self.client.get(f"/sub/{u2['token']}/clash.yaml").data.decode()
+        self.assertNotIn('198.51.100.10', sub_u1)
+        self.assertIn(u1['client_uuid'], sub_u1)
+        self.assertNotIn(u2['client_uuid'], sub_u1)
+        self.assertIn(u2['client_uuid'], sub_u2)
+
+        # 2. 企业 Clash 模板结构校验: 尚未添加意大利/英国节点时自动裁剪空组，0 悬空报错，且小红书绝不含香港/DIRECT
+        self.assertEqual(node_validator.check_clash_config(sub_u1), [])
+        self.assertIn('📕 小红书运营', sub_u1)
+        self.assertNotIn('🇮🇹 意大利', sub_u1)
+        import yaml as _yaml
+        parsed_u1 = _yaml.safe_load(sub_u1)
+        xhs_grp = next(g for g in parsed_u1['proxy-groups'] if g['name'] == '📕 小红书运营')
+        self.assertEqual(xhs_grp['proxies'], ['🇺🇸 美国'])
+
+        # 动态新增一台意大利企业节点后，「🇮🇹 意大利」自动点亮，且李四(首选 it)自动把意大利置顶
+        models.create_node(dict(name='tff-milan-1', type='reality', server='198.51.100.40', port=443,
+                                region='it', pool='corp', multi_user=True, params=dict(uuid='node-it', pbk='d'*43, sni='gateway.icloud.com')))
+        sub_u2_it = self.client.get(f"/sub/{u2['token']}/clash.yaml").data.decode()
+        self.assertEqual(node_validator.check_clash_config(sub_u2_it), [])
+        xhs_grp_u2 = next(g for g in _yaml.safe_load(sub_u2_it)['proxy-groups'] if g['name'] == '📕 小红书运营')
+        self.assertEqual(xhs_grp_u2['proxies'][0], '🇮🇹 意大利')
+
+        # 3. Agent 同步与单日流量超标自动软限速 (张三配额 5GB，上报 6GB 后仅张三被标记限速，李四不受影响)
+        hdr = {'Authorization': 'Bearer test-push-only'}
+        cfg0 = self.client.get('/api/agent/config', headers=hdr).json
+        self.assertEqual(len(cfg0['users']), 2)
+        self.assertFalse(any(u['throttled'] for u in cfg0['users']))
+
+        rep = self.client.post('/api/agent/report', headers=hdr, json={
+            'source_id': 'tff-sjc-1:xray-new',
+            'host': 'tff-sjc-1',
+            'version': '3.0',
+            'synced_users': 2,
+            'stats': [
+                {'token_id': u1['id'], 'up': 1 * (1024 ** 3), 'down': 5 * (1024 ** 3)},
+                {'token_id': u2['id'], 'up': 100 * (1024 ** 2), 'down': 200 * (1024 ** 2)},
+            ],
+        })
+        self.assertEqual(rep.status_code, 200)
+        self.assertIn(str(u1['id']), {str(k) for k in rep.json['throttled'].keys()})
+        self.assertNotIn(str(u2['id']), {str(k) for k in rep.json['throttled'].keys()})
+
+        # 客户端 Subscription-Userinfo 实时反映今日已用字节与日配额；CSV 导出正常包含员工信息
+        r_sub_hdr = self.client.get(f"/sub/{u1['token']}?target=v2ray")
+        self.assertIn(f"download={5 * (1024 ** 3)}", r_sub_hdr.headers.get('Subscription-Userinfo', ''))
+        r_csv = self.client.get('/api/admin/corp/tokens/export.csv')
+        self.assertEqual(r_csv.status_code, 200)
+        self.assertIn('张三', r_csv.data.decode('utf-8-sig'))
+
+        # 离职员工一键禁用后，订阅立即 404 且从 Agent 名单中秒剔除
+        self.client.post(f"/api/admin/tokens/{u1['id']}/toggle", json={'enabled': False})
+        self.assertEqual(self.client.get(f"/sub/{u1['token']}/clash.yaml").status_code, 404)
+        cfg1 = self.client.get('/api/agent/config', headers=hdr).json
+        self.assertEqual([u['token_id'] for u in cfg1['users']], [u2['id']])
 
 
 class ScriptTests(unittest.TestCase):

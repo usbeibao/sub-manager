@@ -68,7 +68,8 @@ def _validate(data):
 @bp.get("/api/admin/nodes")
 @admin_required
 def list_nodes():
-    return jsonify(models.list_nodes())
+    pool = request.args.get("pool")
+    return jsonify(models.list_nodes(pool=pool if pool in ("personal", "corp") else None))
 
 
 @bp.post("/api/admin/nodes")
@@ -102,6 +103,7 @@ def import_nodes():
             "name": n["name"], "type": n["type"], "server": n["server"],
             "port": int(n["port"]), "region": n.get("region", "other"),
             "params": n.get("params", {}),
+            "pool": data.get("pool", "personal"),
         }
         err = _validate(item)
         if err:
@@ -162,10 +164,12 @@ def push_node():
     from node_sync import sync_nodes, SyncConflict
     data = request.get_json(force=True)
     envelope = isinstance(data, dict) and "nodes" in data
-    source_id, mode = "", "merge"
+    source_id, mode, push_pool, push_mu = "", "merge", None, None
     if envelope:
         source_id = data.get("source_id", "")
         mode = data.get("mode", "merge")
+        push_pool = data.get("pool")
+        push_mu = data.get("multi_user")
         if data.get("sync_version") != 1 or not isinstance(source_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", source_id):
             return jsonify({"error": "需要 sync_version=1 和合法 source_id"}), 400
         if mode not in {"merge", "snapshot"}:
@@ -218,7 +222,7 @@ def push_node():
             except Exception:
                 item["isp"] = ""
     try:
-        return jsonify(sync_nodes(items, source_id, mode))
+        return jsonify(sync_nodes(items, source_id, mode, pool=push_pool, multi_user=push_mu))
     except SyncConflict as exc:
         return jsonify({"error": str(exc), "ok": False}), 409
 
@@ -255,6 +259,10 @@ def bulk_update_nodes():
         fields["enabled"] = 1 if data["enabled"] else 0
     if "region" in data and data["region"]:
         fields["region"] = str(data["region"])[:20]
+    if "pool" in data and data["pool"] in ("personal", "corp"):
+        fields["pool"] = data["pool"]
+    if "multi_user" in data:
+        fields["multi_user"] = 1 if data["multi_user"] else 0
     if not fields:
         return jsonify({"error": "无可更新字段 (enabled/region)"}), 400
 
@@ -305,16 +313,15 @@ def healthcheck_nodes():
 @bp.get("/api/admin/validate")
 @admin_required
 def validate_config():
-    """校验配置正确性: 节点参数完整性 + 生成的 Clash 配置结构。
-    国外可做的有意义校验(抓配置错, 非网络可达)。"""
     from generators import node_validator, clash
-    nodes = models.list_nodes(only_enabled=True)
+    pool = request.args.get("pool") if request.args.get("pool") in ("personal", "corp") else "personal"
+    nodes = models.list_nodes(only_enabled=True, pool=pool)
     # 1. 节点参数完整性
     node_result = node_validator.check_nodes(nodes)
     # 2. 生成 Clash 配置做结构校验
     config_problems = []
     try:
-        yaml_text = clash.generate(nodes, template=models.get_template("clash"))
+        yaml_text = clash.generate(nodes, template=models.get_template("clash", pool=pool))
         config_problems = node_validator.check_clash_config(yaml_text)
     except Exception as e:
         config_problems = [f"生成 Clash 配置时出错: {str(e)[:120]}"]
