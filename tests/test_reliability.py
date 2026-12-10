@@ -560,6 +560,67 @@ class BackendTests(unittest.TestCase):
             self.assertIn(ui_kw, fe)
 
 
+
+    def test_p10_sub_agent_config_transform_and_shaper_rate(self):
+        sys.path.insert(0, str(ROOT))
+        import sub_agent
+
+        # 1. 构造 tff-sjc-1 xray-new 真实配置骨架 (含 127.0.0.1/32 -> blackhole 与 googlevideo.com -> direct)
+        sjc_doc = {
+            "inbounds": [
+                {
+                    "port": 28513, "protocol": "vless", "tag": "VLESSReality",
+                    "settings": {"clients": [{"id": "legacy-static-uuid", "flow": "xtls-rprx-vision"}], "decryption": "none"},
+                    "streamSettings": {"network": "tcp", "security": "reality",
+                                       "realitySettings": {"publicKey": "b"*43, "serverNames": ["gateway.icloud.com"], "shortIds": [""]}},
+                }
+            ],
+            "outbounds": [
+                {"tag": "direct", "protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}},
+                {"tag": "blackhole", "protocol": "blackhole", "settings": {}},
+            ],
+            "routing": {
+                "rules": [
+                    {"type": "field", "protocol": ["bittorrent"], "outboundTag": "blackhole"},
+                    {"type": "field", "ip": ["127.0.0.1/32", "10.0.0.0/8"], "outboundTag": "blackhole"},
+                    {"type": "field", "domain": ["google.com", "googlevideo.com", "youtube.com"], "outboundTag": "direct"},
+                    {"type": "field", "network": "udp,tcp", "outboundTag": "direct"},
+                ]
+            },
+        }
+        users = [
+            {"token_id": 11, "email": "u11@corp.sub", "uuid": "uuid-emp-11", "password": "pw11", "throttled": True, "throttle_rate": "2mbps"},
+            {"token_id": 12, "email": "u12@corp.sub", "uuid": "uuid-emp-12", "password": "pw12", "throttled": False, "throttle_rate": "2mbps"},
+        ]
+
+        # 节点提取检查
+        extracted = sub_agent.extract_corp_nodes(sjc_doc, "198.51.100.20", "tff-sjc-1", "us")
+        self.assertEqual(len(extracted), 1)
+        self.assertTrue(extracted[0]["multi_user"])
+        self.assertEqual(extracted[0]["pool"], "corp")
+
+        # 转换检查: sm-api-in 必须在 rules[0] (早于 127.0.0.1/32 blackhole)；限速规则必须早于 googlevideo.com -> direct
+        cand = sub_agent.transform_xray_config(sjc_doc, users, {"block_bt": True, "block_smtp": True}, keep_static_clients=True)
+        clients = cand["inbounds"][0]["settings"]["clients"]
+        self.assertEqual([c["id"] for c in clients], ["legacy-static-uuid", "uuid-emp-11", "uuid-emp-12"])
+        rules = cand["routing"]["rules"]
+        self.assertEqual(rules[0]["inboundTag"], ["sm-api-in"])
+        idx_thr = next(i for i, r in enumerate(rules) if r.get("outboundTag") == "sm-thr-11")
+        idx_ytb = next(i for i, r in enumerate(rules) if "googlevideo.com" in (r.get("domain") or []))
+        idx_ssrf = next(i for i, r in enumerate(rules) if "127.0.0.1/32" in (r.get("ip") or []))
+        self.assertGreater(idx_thr, idx_ssrf)
+        self.assertLess(idx_thr, idx_ytb)
+
+        # 关闭 keep_static_clients 后旧共享密钥被剔除；strip_agent_artifacts 可 100% 还原原配置
+        strict_cand = sub_agent.transform_xray_config(cand, users, {"block_bt": True, "block_smtp": True}, keep_static_clients=False)
+        self.assertEqual([c["id"] for c in strict_cand["inbounds"][0]["settings"]["clients"]], ["uuid-emp-11", "uuid-emp-12"])
+        restored = sub_agent.strip_agent_artifacts(cand)
+        self.assertEqual(sub_agent.canonical_hash(restored), sub_agent.canonical_hash(sjc_doc))
+
+        # 2. 真实回环异步令牌桶多并发流控自检
+        sub_agent.run_selftest()
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
