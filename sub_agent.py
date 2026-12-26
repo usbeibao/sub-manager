@@ -44,10 +44,10 @@ SUB_API="https://sub-manager.example.com"
 PUSH_TOKEN="请填入面板顶部「部署密钥」中的 PUSH_TOKEN"
 
 # 节点身份与面板归属
-NODE_NAME="tff-sjc-1"
+NODE_NAME="corp-sjc-1"
 NODE_REGION="us"
 NODE_DOMAIN=""
-SOURCE_ID="tff-sjc-1:xray-new"
+SOURCE_ID="corp-sjc-1:xray-new"
 NODE_POOL="corp"
 
 # 机房月流量物理网卡采集 (空字符串=自动探测默认路由网卡；单机多实例时仅主实例设 REPORT_NIC="1")
@@ -763,7 +763,7 @@ class LocalShaperServer:
                 return
             dst_port = int.from_bytes(await reader.readexactly(2), "big")
 
-            # 解析目标地址并做内网 SSRF 防护 (对齐 tff-sjc-1 UseIPv4 优先策略)
+            # 解析目标地址并做内网 SSRF 防护 (对齐 corp-sjc-1 UseIPv4 优先策略)
             loop = asyncio.get_running_loop()
             infos = await asyncio.wait_for(
                 loop.getaddrinfo(dst_host, dst_port, type=socket.SOCK_STREAM), timeout=10

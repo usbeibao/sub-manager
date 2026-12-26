@@ -1537,7 +1537,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <div class="grid3" style="margin-bottom:6px">
             <div><label style="margin-top:0">软件名称</label><input v-model="it.name" placeholder="如：Clash Verge Rev / NekoBox"></div>
             <div><label style="margin-top:0">版本 / 架构标注 (选填)</label><input v-model="it.version" placeholder="如：v2.2 / Apple M芯片 / APK"></div>
-            <div><label style="margin-top:0">网盘提取码 (无则留空)</label><input class="mono" v-model="it.code" placeholder="如：tff8"></div>
+            <div><label style="margin-top:0">网盘提取码 (无则留空)</label><input class="mono" v-model="it.code" placeholder="如：a8k2"></div>
           </div>
           <div class="grid2">
             <div><label style="margin-top:2px">网盘分享或直链 URL</label><input class="mono" v-model="it.url" placeholder="https://..."></div>
@@ -1951,7 +1951,7 @@ document.addEventListener('DOMContentLoaded', function(){
           </label>
         </div>
 
-        <div class="grid2" style="margin-top:8px"><div><label>交付页自定义品牌标题 (留空用企业名)</label><input v-model="policyForm.brand_title" placeholder="如：Buer Travel · 全球办公网络"></div><div><label>交付页状态胶囊副标题 (选填)</label><input v-model="policyForm.brand_subtitle" placeholder="如：企业专属线路 · 导入即用"></div></div>
+        <div class="grid2" style="margin-top:8px"><div><label>交付页自定义品牌标题 (留空用企业名)</label><input v-model="policyForm.brand_title" placeholder="如：星云科技 · 全球办公网络"></div><div><label>交付页状态胶囊副标题 (选填)</label><input v-model="policyForm.brand_subtitle" placeholder="如：企业专属线路 · 导入即用"></div></div>
         <label>交付页顶部办公提示语 (展示在员工接入指南顶部，可随时修改或清空)</label>
         <input v-model="policyForm.onboarding_notice" placeholder="如：手机端运营小红书请拔除国内 SIM 卡并关闭定位权限...">
       </div>
@@ -1996,7 +1996,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <div class="grid3">
             <div><label style="margin-top:0">软件名称</label><input v-model="it.name" placeholder="Clash Verge Rev (Win64)"></div>
             <div><label style="margin-top:0">版本号</label><input v-model="it.version" placeholder="v2.2.3"></div>
-            <div><label style="margin-top:0">网盘提取码/密码 (可空)</label><input class="mono" v-model="it.code" placeholder="如 tff888"></div>
+            <div><label style="margin-top:0">网盘提取码/密码 (可空)</label><input class="mono" v-model="it.code" placeholder="如 a8k2m9"></div>
           </div>
           <label>Seafile / 直链下载地址</label>
           <input class="mono" v-model="it.url" placeholder="https://seafile.example.com/f/xxxxxxxx/">
@@ -2055,7 +2055,7 @@ document.addEventListener('DOMContentLoaded', function(){
         </span>
       </div>
       <div v-else class="muted" style="font-size:12px;margin-bottom:12px;padding:10px 12px;border:1px dashed var(--border);border-radius:10px">
-        💡 暂未收到节点端 sub-agent 流量上报（Phase 2 在 tff-sjc-1 / tff-la-1 启动 sub-agent 后，此处将每分钟自动汇总每人精确上下行流量与限速状态）。
+        💡 暂未收到节点端 sub-agent 流量上报（在节点服务器启动 sub-agent 后，此处将每分钟自动汇总每人精确上下行流量与限速状态）。
       </div>
       <div style="max-height:55vh;overflow:auto">
         <table>
@@ -2105,7 +2105,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <div v-if="srvForm" style="padding:14px;border:1px solid var(--accent);border-radius:12px;margin-bottom:14px;background:var(--bg-elev)">
         <div style="font-weight:700;margin-bottom:8px">{{srvForm._isNew ? '新增服务器账单配置' : ('编辑服务器账单 — ' + srvForm.host)}}</div>
         <div class="grid3">
-          <div><label style="margin-top:0">服务器主机标识 (需与 NODE_NAME 一致)</label><input class="mono" v-model="srvForm.host" :disabled="!srvForm._isNew" placeholder="如 tff-sjc-1"></div>
+          <div><label style="margin-top:0">服务器主机标识 (需与 NODE_NAME 一致)</label><input class="mono" v-model="srvForm.host" :disabled="!srvForm._isNew" placeholder="如 corp-sjc-1"></div>
           <div><label style="margin-top:0">显示名称 / 备注名</label><input v-model="srvForm.label" placeholder="如 圣何塞主力1号"></div>
           <div><label style="margin-top:0">归属隔离空间</label>
             <select v-model="srvForm.pool">
@@ -2201,7 +2201,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <div v-if="tenantForm" style="padding:14px;border:1px solid var(--accent);border-radius:12px;margin-bottom:14px;background:var(--bg-elev)">
           <div class="between" style="margin-bottom:8px"><b>{{tenantForm.id?('编辑企业 — '+tenantForm.name):'新建独立企业空间'}}</b><label style="margin:0;display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" v-model="tenantForm.enabled"> 启用该企业</label></div>
           <div class="grid3">
-            <div><label style="margin-top:0">企业名称</label><input v-model="tenantForm.name" placeholder="如：途风旅游 / Buer Travel"></div>
+            <div><label style="margin-top:0">企业名称</label><input v-model="tenantForm.name" placeholder="如：星云科技 / 远航贸易"></div>
             <div><label style="margin-top:0">专属订阅域名 (选填)</label><input class="mono" v-model="tenantForm.sub_base_url" placeholder="https://sub.company-b.com"></div>
             <div><label style="margin-top:0">交付页品牌标题</label><input v-model="tenantForm.brand_title" placeholder="留空默认：企业名 · 办公网络"></div>
           </div>
@@ -2216,7 +2216,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <div class="grid2" style="gap:8px"><div v-for="h in corpHosts" :key="h.host" class="between" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev)"><span style="font-size:12.5px"><b>{{h.label||h.host}}</b> <span class="muted mono">({{h.node_count}}节点<template v-if="h.monthly_quota_gb>0">·{{h.monthly_quota_gb}}G</template>)</span></span><div class="row" style="gap:4px"><input type="number" min="0" max="100" step="5" v-model.number="shareMap[h.host]" style="width:66px;height:28px;padding:0 6px"><span class="muted" style="font-size:12px">%</span></div></div></div>
           </div>
           <div v-if="!tenantForm.id" class="grid2" style="margin-top:8px">
-            <div><label>顺手创建企业管理员账号 (选填)</label><input class="mono" v-model="tenantForm.admin_username" placeholder="如：buer_it"></div>
+            <div><label>顺手创建企业管理员账号 (选填)</label><input class="mono" v-model="tenantForm.admin_username" placeholder="如：corp_it"></div>
             <div><label>初始密码 (选填，≥8位)</label><input type="password" v-model="tenantForm.admin_password" placeholder="至少 8 位密码"></div>
           </div>
           <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="sm" @click="tenantForm=null">取消</button><button class="sm primary" @click="saveTenantForm">保存企业配置</button></div>
@@ -2238,7 +2238,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <div style="padding:12px;border:1px solid var(--border);border-radius:11px;margin-bottom:12px;background:var(--bg-elev)">
           <div class="grid3">
             <div><label style="margin-top:0">归属企业</label><select v-model.number="adminForm.tenant_id"><option v-for="tn in tenants" :key="tn.id" :value="tn.id">{{tn.name}}</option></select></div>
-            <div><label style="margin-top:0">登录账号</label><input class="mono" v-model="adminForm.username" placeholder="如：buer_it"></div>
+            <div><label style="margin-top:0">登录账号</label><input class="mono" v-model="adminForm.username" placeholder="如：corp_it"></div>
             <div><label style="margin-top:0">初始密码 (≥8位)</label><input type="password" v-model="adminForm.password" placeholder="至少 8 位密码"></div>
           </div>
           <div class="between" style="margin-top:8px"><input v-model="adminForm.note" placeholder="备注 (选填)" style="max-width:300px"><button class="sm primary" @click="createSubAdmin">+ 创建企业管理员</button></div>

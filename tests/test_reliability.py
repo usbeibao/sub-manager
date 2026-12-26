@@ -447,9 +447,9 @@ class BackendTests(unittest.TestCase):
         # 1. 物理隔离校验: 个人池节点(jp) 与 企业池节点(us, hk, multi_user=True)
         models.create_node(dict(name='my-dmit-jp', type='reality', server='198.51.100.10', port=443,
                                 region='jp', pool='personal', params=dict(uuid='personal-shared-uuid', pbk='a'*43, sni='apple.com')))
-        models.create_node(dict(name='tff-sjc-1', type='reality', server='198.51.100.20', port=28513,
+        models.create_node(dict(name='corp-sjc-1', type='reality', server='198.51.100.20', port=28513,
                                 region='us', pool='corp', multi_user=True, params=dict(uuid='node-default-uuid', pbk='b'*43, sni='gateway.icloud.com')))
-        models.create_node(dict(name='tff-hk-1', type='reality', server='198.51.100.30', port=443,
+        models.create_node(dict(name='corp-hk-1', type='reality', server='198.51.100.30', port=443,
                                 region='hk', pool='corp', multi_user=True, params=dict(uuid='node-hk-uuid', pbk='c'*43, sni='gateway.icloud.com')))
 
         tok_personal = models.create_token(label='frank-self', pool='personal')
@@ -483,7 +483,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(xhs_grp['proxies'], ['🇺🇸 美国'])
 
         # 动态新增一台意大利企业节点后，「🇮🇹 意大利」自动点亮，且李四(首选 it)自动把意大利置顶
-        models.create_node(dict(name='tff-milan-1', type='reality', server='198.51.100.40', port=443,
+        models.create_node(dict(name='corp-milan-1', type='reality', server='198.51.100.40', port=443,
                                 region='it', pool='corp', multi_user=True, params=dict(uuid='node-it', pbk='d'*43, sni='gateway.icloud.com')))
         sub_u2_it = self.client.get(f"/sub/{u2['token']}/clash.yaml").data.decode()
         self.assertEqual(node_validator.check_clash_config(sub_u2_it), [])
@@ -497,8 +497,8 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(any(u['throttled'] for u in cfg0['users']))
 
         rep = self.client.post('/api/agent/report', headers=hdr, json={
-            'source_id': 'tff-sjc-1:xray-new',
-            'host': 'tff-sjc-1',
+            'source_id': 'corp-sjc-1:xray-new',
+            'host': 'corp-sjc-1',
             'version': '3.0',
             'synced_users': 2,
             'stats': [
@@ -532,7 +532,7 @@ class BackendTests(unittest.TestCase):
             'default_daily_quota_gb': 8,
             'default_throttle_rate': '3mbps',
             'downloads': {
-                'windows': [{'name': 'Clash Verge Rev', 'version': 'v2.2.3', 'url': 'https://seafile.example.com/f/win64/', 'code': 'tff888', 'note': 'Win10/11安装包', 'recommended': True}],
+                'windows': [{'name': 'Clash Verge Rev', 'version': 'v2.2.3', 'url': 'https://seafile.example.com/f/win64/', 'code': 'a8k2m9', 'note': 'Win10/11安装包', 'recommended': True}],
                 'macos': [{'name': 'Shadowrocket Mac', 'version': '2.2', 'url': 'https://seafile.example.com/f/mac/', 'code': '', 'note': 'M系列芯片直接用', 'recommended': True}],
                 'android': [{'name': 'FlClash Android', 'version': '0.8', 'url': 'https://seafile.example.com/f/apk/', 'code': 'apk666', 'note': '安卓安装包', 'recommended': True}],
                 'ios': [],
@@ -540,13 +540,13 @@ class BackendTests(unittest.TestCase):
         })
         self.assertEqual(r_pol.status_code, 200)
 
-        models.create_node(dict(name='tff-la-1', type='reality', server='198.51.100.88', port=28513,
+        models.create_node(dict(name='corp-la-1', type='reality', server='198.51.100.88', port=28513,
                                 region='us', pool='corp', multi_user=True, params=dict(uuid='u-la', pbk='b'*43, sni='gateway.icloud.com')))
         tok_corp = models.create_token(label='王敏', pool='corp', dept='小红书美区组')
 
         # 2. 企业交付页必须包含 Seafile 下载地址、提取码、企业专属域名、Mac 小火箭专栏及 v2ray 防穿帮警告
         guide_corp = self.client.get(f'/sub/{tok_corp}/guide').data.decode()
-        for kw in ('https://seafile.example.com/f/win64/', 'tff888', 'https://sub-corp.example.com/sub/',
+        for kw in ('https://seafile.example.com/f/win64/', 'a8k2m9', 'https://sub-corp.example.com/sub/',
                    '小红书美区组', 'srMacStep1', 'srMacStep2', 'geosite:xiaohongshu', '"quotaGb": 8.0', ' GB 高速配额'):
             self.assertIn(kw, guide_corp)
 
@@ -565,7 +565,7 @@ class BackendTests(unittest.TestCase):
         sys.path.insert(0, str(ROOT))
         import sub_agent
 
-        # 1. 构造 tff-sjc-1 xray-new 真实配置骨架 (含 127.0.0.1/32 -> blackhole 与 googlevideo.com -> direct)
+        # 1. 构造 corp-sjc-1 xray-new 真实配置骨架 (含 127.0.0.1/32 -> blackhole 与 googlevideo.com -> direct)
         sjc_doc = {
             "inbounds": [
                 {
@@ -594,7 +594,7 @@ class BackendTests(unittest.TestCase):
         ]
 
         # 节点提取检查
-        extracted = sub_agent.extract_corp_nodes(sjc_doc, "198.51.100.20", "tff-sjc-1", "us")
+        extracted = sub_agent.extract_corp_nodes(sjc_doc, "198.51.100.20", "corp-sjc-1", "us")
         self.assertEqual(len(extracted), 1)
         self.assertTrue(extracted[0]["multi_user"])
         self.assertEqual(extracted[0]["pool"], "corp")
@@ -665,7 +665,7 @@ class BackendTests(unittest.TestCase):
 
         # 3. 面板机房账单配置、中途校准、计费方向切换与早报预警联动
         hdr = {"Authorization": "Bearer test-push-only"}
-        r_cfg = self.client.put("/api/admin/servers/billing/tff-sjc-1", json={
+        r_cfg = self.client.put("/api/admin/servers/billing/corp-sjc-1", json={
             "label": "圣何塞1号",
             "pool": "corp",
             "billing_day": 15,
@@ -682,8 +682,8 @@ class BackendTests(unittest.TestCase):
         # Agent 上报网卡新增 rx=4GB, tx=6GB (双向合计 +10GB -> 820GB)
         GiB = 1024 ** 3
         self.client.post("/api/agent/report", headers=hdr, json={
-            "source_id": "tff-sjc-1:xray-new",
-            "host": "tff-sjc-1",
+            "source_id": "corp-sjc-1:xray-new",
+            "host": "corp-sjc-1",
             "pool": "corp",
             "version": "3.1",
             "nic": {"iface": "ens18", "rx": 4 * GiB, "tx": 6 * GiB},
@@ -757,7 +757,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(sub_agent.canonical_hash(sub_agent.strip_agent_artifacts(cand)), sub_agent.canonical_hash(sjc_doc))
 
         # 4. 校验 Clash 与 sing-box 均已开启 VLESS xudp 包编码
-        models.create_node(dict(name='tff-us-xudp', type='reality', server='198.51.100.99', port=443,
+        models.create_node(dict(name='corp-us-xudp', type='reality', server='198.51.100.99', port=443,
                                 region='us', pool='corp', multi_user=True, params=dict(uuid='u', pbk='a'*43, sni='apple.com')))
         tok_c = models.create_token(label='测试员', pool='corp')
         self.assertIn('packet-encoding: xudp', self.client.get(f'/sub/{tok_c}/clash.yaml').data.decode())
@@ -784,8 +784,8 @@ class BackendTests(unittest.TestCase):
             'outbounds': [{'tag': 'direct', 'protocol': 'freedom', 'settings': {}}],
             'routing': {'rules': []},
         }
-        doc_xh, meta = sub_agent.build_xhttp_reality_inbound(sjc_doc, port=28615, path='/tff-xhttp')
-        self.assertEqual((meta['port'], meta['path']), (28615, '/tff-xhttp'))
+        doc_xh, meta = sub_agent.build_xhttp_reality_inbound(sjc_doc, port=28615, path='/corp-xhttp')
+        self.assertEqual((meta['port'], meta['path']), (28615, '/corp-xhttp'))
         xh_ib = next(ib for ib in doc_xh['inbounds'] if ib['tag'] == 'VLESSReality-XHTTP')
         self.assertNotIn('fallbacks', xh_ib['settings'])
 
@@ -796,7 +796,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(tcp_clients[1].get('flow'), 'xtls-rprx-vision')
         self.assertNotIn('flow', xh_clients[1])
 
-        extracted = sub_agent.extract_corp_nodes(doc_xh, '198.51.100.20', 'tff-sjc-1', 'us')
+        extracted = sub_agent.extract_corp_nodes(doc_xh, '198.51.100.20', 'corp-sjc-1', 'us')
         self.assertEqual(len(extracted), 2)
         for n in extracted:
             models.create_node(n)
@@ -809,7 +809,7 @@ class BackendTests(unittest.TestCase):
         models.create_node(parsed_cdn[0])
 
         models.create_node(dict(
-            name='tff-us-hy2', type='hysteria2', server='198.51.100.20', port=30000,
+            name='corp-us-hy2', type='hysteria2', server='198.51.100.20', port=30000,
             region='us', pool='corp', multi_user=True,
             params=dict(password='hy2pw', sni='us.example.com', insecure=False, mport='30000-31000', hop_interval=45),
         ))
@@ -861,7 +861,7 @@ class BackendTests(unittest.TestCase):
         hdr = {'Authorization': 'Bearer test-push-only'}
 
         self.assertEqual(self.client.post('/api/agent/report', headers=hdr, json={
-            'source_id': 'tff-sjc-1:xray-new', 'host': 'tff-sjc-1', 'version': '3.4', 'reload_mode': 'hot',
+            'source_id': 'corp-sjc-1:xray-new', 'host': 'corp-sjc-1', 'version': '3.4', 'reload_mode': 'hot',
             'stats': [{'token_id': tid, 'up': 20480, 'down': 81920}],
             'online': [{'token_id': tid, 'ips': ['111.9.33.25', '183.220.89.162', '223.104.63.10', '118.112.50.9']}],
         }).status_code, 200)
@@ -870,7 +870,7 @@ class BackendTests(unittest.TestCase):
                          (True, True, 4, 2, False))
 
         self.client.post('/api/agent/report', headers=hdr, json={
-            'source_id': 'tff-sjc-1:xray-new', 'host': 'tff-sjc-1',
+            'source_id': 'corp-sjc-1:xray-new', 'host': 'corp-sjc-1',
             'online': [{'token_id': tid, 'ips': ['36.110.12.88']}], 'stats': [],
         })
         self.assertEqual(models.get_token(tok_s)['ip_over'], True)
@@ -895,8 +895,8 @@ class BackendTests(unittest.TestCase):
                 'routing': {'rules': [{'type': 'field', 'network': 'udp,tcp', 'outboundTag': 'direct'}]},
             }), encoding='utf-8')
             ctrl = sub_agent.AgentController({
-                'SUB_API': 'http://p.local', 'PUSH_TOKEN': 't', 'NODE_NAME': 'tff-sjc-1', 'NODE_REGION': 'us',
-                'NODE_DOMAIN': '', 'SOURCE_ID': 'tff-sjc-1:xray-new', 'NODE_POOL': 'corp', 'NIC_INTERFACE': '',
+                'SUB_API': 'http://p.local', 'PUSH_TOKEN': 't', 'NODE_NAME': 'corp-sjc-1', 'NODE_REGION': 'us',
+                'NODE_DOMAIN': '', 'SOURCE_ID': 'corp-sjc-1:xray-new', 'NODE_POOL': 'corp', 'NIC_INTERFACE': '',
                 'REPORT_NIC': '0', 'XRAY_SERVICE': 'xray-new', 'XRAY_BIN': str(mock_xray), 'XRAY_CONFIG': str(cfg_file),
                 'KEEP_STATIC_CLIENTS': '1', 'API_PORT': '10085', 'SHAPER_PORT': '10086', 'SYNC_INTERVAL': '60', 'STATE_DIR': str(td_p / 'st'),
             })
@@ -920,12 +920,12 @@ class BackendTests(unittest.TestCase):
     def test_p15_dual_xray_client_split_schemes_and_nekobox_ua(self):
         # 1. 同一员工名下同时存在老核 xray (no_sr=True) 与新核 xray-new (sr_only=True)
         models.create_node(dict(
-            name='tff-sjc-1-Reality', type='reality', server='198.51.100.20', port=26513,
+            name='corp-sjc-1-Reality', type='reality', server='198.51.100.20', port=26513,
             region='us', pool='corp', multi_user=True,
             params=dict(uuid='u-old', pbk='a'*43, sni='gateway.icloud.com', no_sr=True),
         ))
         models.create_node(dict(
-            name='tff-sjc-1-SR-Reality', type='reality', server='198.51.100.20', port=28513,
+            name='corp-sjc-1-SR-Reality', type='reality', server='198.51.100.20', port=28513,
             region='us', pool='corp', multi_user=True,
             params=dict(uuid='u-new', pbk='b'*43, sni='gateway.icloud.com', sr_only=True),
         ))
@@ -965,7 +965,7 @@ class BackendTests(unittest.TestCase):
         import sub_agent
 
         models.create_node(dict(
-            name='tff-sjc-1-Reality', type='reality', server='198.51.100.20', port=26513,
+            name='corp-sjc-1-Reality', type='reality', server='198.51.100.20', port=26513,
             region='us', pool='corp', multi_user=True,
             params=dict(uuid='u-base', pbk='a'*43, sni='gateway.icloud.com'),
         ))
@@ -1027,7 +1027,7 @@ class BackendTests(unittest.TestCase):
         from rich_templates import QUANX_REQUIRED_SECTIONS
 
         models.create_node(dict(
-            name='tff-sjc-1-Reality', type='reality', server='198.51.100.55', port=26513,
+            name='corp-sjc-1-Reality', type='reality', server='198.51.100.55', port=26513,
             region='us', pool='corp', multi_user=True,
             params=dict(uuid='u-1', pbk='a'*43, sni='gateway.icloud.com'),
         ))
@@ -1088,12 +1088,12 @@ class BackendTests(unittest.TestCase):
 
         # 企业池同时投入美国主力机与香港低延迟备用机
         models.create_node(dict(
-            name='tff-sjc-1-Reality', type='reality', server='198.51.100.10', port=26513,
+            name='corp-sjc-1-Reality', type='reality', server='198.51.100.10', port=26513,
             region='us', pool='corp', multi_user=True,
             params=dict(uuid='u-us', pbk='a'*43, sni='gateway.icloud.com'),
         ))
         models.create_node(dict(
-            name='tff-hk-1-Reality', type='reality', server='198.51.100.20', port=26513,
+            name='corp-hk-1-Reality', type='reality', server='198.51.100.20', port=26513,
             region='hk', pool='corp', multi_user=True,
             params=dict(uuid='u-hk', pbk='b'*43, sni='gateway.icloud.com'),
         ))
@@ -1148,22 +1148,22 @@ class BackendTests(unittest.TestCase):
         with self.client.session_transaction() as sess:
             sess['is_admin'] = True
             sess['admin_role'] = 'super'
-        for nm, ip, reg, sid in (('tff-sjc-1-R','198.51.100.11','us','tff-sjc-1:dual'), ('tff-hk-1-R','198.51.100.22','hk','tff-hk-1:dual')):
+        for nm, ip, reg, sid in (('corp-sjc-1-R','198.51.100.11','us','corp-sjc-1:dual'), ('corp-hk-1-R','198.51.100.22','hk','corp-hk-1:dual')):
             models.create_node(dict(name=nm, type='reality', server=ip, port=26513, region=reg, pool='corp', source_id=sid, source_key=nm, multi_user=True, params=dict(uuid='u-1', pbk='a'*43, sni='gateway.icloud.com')))
-        self.client.put('/api/admin/servers/billing/tff-sjc-1', json={'pool':'corp','monthly_quota_gb':2000,'billing_day':1})
-        self.client.put('/api/admin/servers/billing/tff-hk-1', json={'pool':'corp','monthly_quota_gb':1000,'billing_day':1})
+        self.client.put('/api/admin/servers/billing/corp-sjc-1', json={'pool':'corp','monthly_quota_gb':2000,'billing_day':1})
+        self.client.put('/api/admin/servers/billing/corp-hk-1', json={'pool':'corp','monthly_quota_gb':1000,'billing_day':1})
         t1_obj = models.get_token(models.create_token(label='T1Emp', pool='corp', tenant_id=1))
 
         r2 = self.client.post('/api/admin/tenants', json={
-            'name':'Buer', 'sub_base_url':'https://sub.buer.example.com', 'brand_title':'Buer Office Net',
+            'name':'acme', 'sub_base_url':'https://sub.acme.example.com', 'brand_title':'Acme Office Net',
             'monthly_quota_gb':1.0, 'billing_day':1, 'over_action':'throttle', 'over_throttle_rate':'1mbps',
-            'server_shares':{'tff-sjc-1':30}, 'admin_username':'buer_it', 'admin_password':'Password123!',
+            'server_shares':{'corp-sjc-1':30}, 'admin_username':'corp_it', 'admin_password':'Password123!',
         })
         self.assertEqual(r2.status_code, 201)
         t2_id = r2.json['tenant']['id']
 
         cs = self.client.application.test_client()
-        self.assertEqual(cs.post('/api/login', json={'username':'buer_it','password':'Password123!'}).status_code, 200)
+        self.assertEqual(cs.post('/api/login', json={'username':'corp_it','password':'Password123!'}).status_code, 200)
         boot = cs.get('/api/bootstrap').json
         self.assertEqual((boot['role'], len(boot['tokens']), len(boot['nodes'])), ('tenant', 0, 1))
         self.assertEqual(boot['nodes'][0]['server'], '受管专线节点')
@@ -1172,11 +1172,11 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(cs.get('/api/admin/backup/export').status_code, 403)
         self.assertEqual(cs.delete(f"/api/admin/tokens/{t1_obj['id']}").status_code, 403)
 
-        tok2 = cs.post('/api/admin/tokens', json={'label':'BuerWang','daily_quota_gb':10}).json['token']
-        cs.put('/api/admin/downloads', json={'pool':'corp','downloads':{'windows':[{'name':'BClash','url':'https://dl.buer.example.com/c.exe','recommended':True}],'macos':[],'android':[]}})
+        tok2 = cs.post('/api/admin/tokens', json={'label':'acmeWang','daily_quota_gb':10}).json['token']
+        cs.put('/api/admin/downloads', json={'pool':'corp','downloads':{'windows':[{'name':'BClash','url':'https://dl.acme.example.com/c.exe','recommended':True}],'macos':[],'android':[]}})
         self.assertEqual([x['url'] for x in models.get_client_downloads_config('corp', tenant_id=1)['downloads']['windows'] if x.get('url')], [])
         gd = self.client.get(f'/sub/{tok2}/guide').data.decode()
-        for kw in ('Buer Office Net', 'https://sub.buer.example.com/sub/', 'https://dl.buer.example.com/c.exe'):
+        for kw in ('Acme Office Net', 'https://sub.acme.example.com/sub/', 'https://dl.acme.example.com/c.exe'):
             self.assertIn(kw, gd)
         cl = self.client.get(f'/sub/{tok2}/clash.yaml').data.decode()
         self.assertTrue('美国' in cl and '香港' not in cl)
@@ -1184,12 +1184,12 @@ class BackendTests(unittest.TestCase):
         pt = self.client.get('/api/push-token').json['push_token']
         hdr = {'Authorization': f'Bearer {pt}'}
         uid2 = models.get_token(tok2)['id']
-        self.assertNotIn(uid2, {u['token_id'] for u in self.client.get('/api/agent/config?source_id=tff-hk-1:dual', headers=hdr).json['users']})
-        self.assertIn(uid2, {u['token_id'] for u in self.client.get('/api/agent/config?source_id=tff-sjc-1:dual', headers=hdr).json['users']})
+        self.assertNotIn(uid2, {u['token_id'] for u in self.client.get('/api/agent/config?source_id=corp-hk-1:dual', headers=hdr).json['users']})
+        self.assertIn(uid2, {u['token_id'] for u in self.client.get('/api/agent/config?source_id=corp-sjc-1:dual', headers=hdr).json['users']})
 
-        rep = self.client.post('/api/agent/report', headers=hdr, json={'source_id':'tff-sjc-1:dual','host':'tff-sjc-1','stats':[{'token_id':uid2,'up':200*1024**2,'down':1100*1024**2}]}).json
+        rep = self.client.post('/api/agent/report', headers=hdr, json={'source_id':'corp-sjc-1:dual','host':'corp-sjc-1','stats':[{'token_id':uid2,'up':200*1024**2,'down':1100*1024**2}]}).json
         self.assertEqual(rep['throttled'].get(str(uid2)) or rep['throttled'].get(uid2), '1mbps')
-        sh = next(x for s in self.client.get('/api/admin/servers/billing?pool=corp').json['servers'] if s['host']=='tff-sjc-1' for x in s['tenant_shares'] if x['tenant_id']==t2_id)
+        sh = next(x for s in self.client.get('/api/admin/servers/billing?pool=corp').json['servers'] if s['host']=='corp-sjc-1' for x in s['tenant_shares'] if x['tenant_id']==t2_id)
         self.assertEqual(sh['allocated_gb'], 600.0)
 
         self.client.put(f'/api/admin/tenants/{t2_id}', json={'over_action':'pause'})

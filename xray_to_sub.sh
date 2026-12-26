@@ -7,7 +7,7 @@
 #   SUB_API="https://sub-manager.202205.xyz" \
 #   PUSH_TOKEN="xxxx" \
 #   [NODE_DOMAIN="us.202205.xyz"] \
-#   [NODE_NAME="tff-hk-1"] \
+#   [NODE_NAME="corp-hk-1"] \
 #   [SNI_DOMAIN=""] \
 #   [CF_API_TOKEN=""] [CF_ZONE_ID=""] \
 #   [XRAY_CONFIG="/usr/local/etc/xray/config.json"] \
