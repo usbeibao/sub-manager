@@ -920,6 +920,16 @@ def _calc_metered_bytes(rx_b: int, tx_b: int, xray_up: int, xray_down: int, mode
     return in_b + out_b
 
 
+def _load_deleted_billing_hosts(conn) -> set:
+    r = conn.execute("SELECT value FROM settings WHERE key='deleted_billing_hosts'").fetchone()
+    if not r or not r["value"]:
+        return set()
+    try:
+        return set(json.loads(r["value"]))
+    except Exception:
+        return set()
+
+
 def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, throttled_users=0, nic=None, pool="corp", online=None, reload_mode=""):
     policy = get_corp_policy()
     day = current_policy_day(policy.get("utc_offset", "+08:00"))
@@ -996,12 +1006,18 @@ def record_agent_traffic(source_id, stats, host="", version="", synced_users=0, 
             nic_tx = max(0, int(nic.get("tx") or 0))
             nic_iface = str(nic.get("iface") or "").strip()[:32]
         if srv_host:
-            conn.execute(
-                """INSERT INTO server_billing (host, pool, nic_name) VALUES (?, ?, ?)
-                   ON CONFLICT(host) DO UPDATE SET
-                     nic_name = CASE WHEN excluded.nic_name != '' THEN excluded.nic_name ELSE server_billing.nic_name END""",
-                (srv_host, pool_clean, nic_iface),
-            )
+            if srv_host in _load_deleted_billing_hosts(conn):
+                conn.execute(
+                    "UPDATE server_billing SET nic_name = CASE WHEN ? != '' THEN ? ELSE nic_name END WHERE host=?",
+                    (nic_iface, nic_iface, srv_host),
+                )
+            else:
+                conn.execute(
+                    """INSERT INTO server_billing (host, pool, nic_name) VALUES (?, ?, ?)
+                       ON CONFLICT(host) DO UPDATE SET
+                         nic_name = CASE WHEN excluded.nic_name != '' THEN excluded.nic_name ELSE server_billing.nic_name END""",
+                    (srv_host, pool_clean, nic_iface),
+                )
             if nic_rx > 0 or nic_tx > 0 or batch_up > 0 or batch_down > 0:
                 conn.execute(
                     """INSERT INTO server_traffic_daily (host, day, rx_bytes, tx_bytes, xray_up_bytes, xray_down_bytes, updated_at)
@@ -1133,6 +1149,10 @@ def upsert_server_billing(host: str, data: dict, today_override=None):
 
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
+        dset = _load_deleted_billing_hosts(conn)
+        if host_clean in dset:
+            dset.discard(host_clean)
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('deleted_billing_hosts', ?)", (json.dumps(sorted(dset)),))
         cur = conn.execute("SELECT * FROM server_billing WHERE host=?", (host_clean,)).fetchone()
         cur_d = dict(cur) if cur else {}
 
@@ -1185,10 +1205,16 @@ def upsert_server_billing(host: str, data: dict, today_override=None):
 
 
 def delete_server_billing(host: str, clear_traffic: bool = False):
+    host_clean = str(host or "").strip()[:120]
     with get_db() as conn:
-        conn.execute("DELETE FROM server_billing WHERE host=?", (host,))
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM server_billing WHERE host=?", (host_clean,))
+        if host_clean:
+            dset = _load_deleted_billing_hosts(conn)
+            dset.add(host_clean)
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('deleted_billing_hosts', ?)", (json.dumps(sorted(dset)),))
         if clear_traffic:
-            conn.execute("DELETE FROM server_traffic_daily WHERE host=?", (host,))
+            conn.execute("DELETE FROM server_traffic_daily WHERE host=?", (host_clean,))
 
 
 def list_corp_traffic_ranking(day=None, limit=50):

@@ -1196,6 +1196,22 @@ class BackendTests(unittest.TestCase):
         self.assertIn('企业本月流量已达上限', self.client.get(f'/sub/{tok2}/clash.yaml').data.decode())
 
 
+
+    def test_p20_deleted_server_billing_does_not_resurrect_on_agent_report(self):
+        with self.client.session_transaction() as sess:
+            sess['is_admin'] = True
+            sess['admin_role'] = 'super'
+        pt = self.client.get('/api/push-token').json['push_token']
+        hdr = {'Authorization': f'Bearer {pt}'}
+        self.client.post('/api/agent/report', headers=hdr, json={'source_id':'ghost-1:dual','host':'ghost-1','nic':{'iface':'eth0','rx':100,'tx':200}})
+        self.assertIn('ghost-1', [s['host'] for s in self.client.get('/api/admin/servers/billing').json['servers']])
+        self.assertEqual(self.client.delete('/api/admin/servers/billing/ghost-1').status_code, 200)
+        self.client.post('/api/agent/report', headers=hdr, json={'source_id':'ghost-1:dual','host':'ghost-1','nic':{'iface':'eth0','rx':300,'tx':400}})
+        self.assertNotIn('ghost-1', [s['host'] for s in self.client.get('/api/admin/servers/billing').json['servers']])
+        self.assertEqual(self.client.put('/api/admin/servers/billing/ghost-1', json={'pool':'corp','monthly_quota_gb':500}).status_code, 200)
+        self.assertIn('ghost-1', [s['host'] for s in self.client.get('/api/admin/servers/billing').json['servers']])
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
