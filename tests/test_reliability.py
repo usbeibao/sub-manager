@@ -1143,6 +1143,59 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(self.client.get('/sub/favicon.svg').status_code, 200)
 
 
+
+    def test_p19_multi_tenant_rbac_shared_ratio_cap_and_brand(self):
+        with self.client.session_transaction() as sess:
+            sess['is_admin'] = True
+            sess['admin_role'] = 'super'
+        for nm, ip, reg, sid in (('tff-sjc-1-R','198.51.100.11','us','tff-sjc-1:dual'), ('tff-hk-1-R','198.51.100.22','hk','tff-hk-1:dual')):
+            models.create_node(dict(name=nm, type='reality', server=ip, port=26513, region=reg, pool='corp', source_id=sid, source_key=nm, multi_user=True, params=dict(uuid='u-1', pbk='a'*43, sni='gateway.icloud.com')))
+        self.client.put('/api/admin/servers/billing/tff-sjc-1', json={'pool':'corp','monthly_quota_gb':2000,'billing_day':1})
+        self.client.put('/api/admin/servers/billing/tff-hk-1', json={'pool':'corp','monthly_quota_gb':1000,'billing_day':1})
+        t1_obj = models.get_token(models.create_token(label='T1Emp', pool='corp', tenant_id=1))
+
+        r2 = self.client.post('/api/admin/tenants', json={
+            'name':'Buer', 'sub_base_url':'https://sub.buer.example.com', 'brand_title':'Buer Office Net',
+            'monthly_quota_gb':1.0, 'billing_day':1, 'over_action':'throttle', 'over_throttle_rate':'1mbps',
+            'server_shares':{'tff-sjc-1':30}, 'admin_username':'buer_it', 'admin_password':'Password123!',
+        })
+        self.assertEqual(r2.status_code, 201)
+        t2_id = r2.json['tenant']['id']
+
+        cs = self.client.application.test_client()
+        self.assertEqual(cs.post('/api/login', json={'username':'buer_it','password':'Password123!'}).status_code, 200)
+        boot = cs.get('/api/bootstrap').json
+        self.assertEqual((boot['role'], len(boot['tokens']), len(boot['nodes'])), ('tenant', 0, 1))
+        self.assertEqual(boot['nodes'][0]['server'], '受管专线节点')
+        self.assertEqual(boot['server_billing'][0]['monthly_quota_gb'], 600.0)
+        self.assertEqual(cs.get('/api/admin/templates/clash').status_code, 403)
+        self.assertEqual(cs.get('/api/admin/backup/export').status_code, 403)
+        self.assertEqual(cs.delete(f"/api/admin/tokens/{t1_obj['id']}").status_code, 403)
+
+        tok2 = cs.post('/api/admin/tokens', json={'label':'BuerWang','daily_quota_gb':10}).json['token']
+        cs.put('/api/admin/downloads', json={'pool':'corp','downloads':{'windows':[{'name':'BClash','url':'https://dl.buer.example.com/c.exe','recommended':True}],'macos':[],'android':[]}})
+        self.assertEqual([x['url'] for x in models.get_client_downloads_config('corp', tenant_id=1)['downloads']['windows'] if x.get('url')], [])
+        gd = self.client.get(f'/sub/{tok2}/guide').data.decode()
+        for kw in ('Buer Office Net', 'https://sub.buer.example.com/sub/', 'https://dl.buer.example.com/c.exe'):
+            self.assertIn(kw, gd)
+        cl = self.client.get(f'/sub/{tok2}/clash.yaml').data.decode()
+        self.assertTrue('美国' in cl and '香港' not in cl)
+
+        pt = self.client.get('/api/push-token').json['push_token']
+        hdr = {'Authorization': f'Bearer {pt}'}
+        uid2 = models.get_token(tok2)['id']
+        self.assertNotIn(uid2, {u['token_id'] for u in self.client.get('/api/agent/config?source_id=tff-hk-1:dual', headers=hdr).json['users']})
+        self.assertIn(uid2, {u['token_id'] for u in self.client.get('/api/agent/config?source_id=tff-sjc-1:dual', headers=hdr).json['users']})
+
+        rep = self.client.post('/api/agent/report', headers=hdr, json={'source_id':'tff-sjc-1:dual','host':'tff-sjc-1','stats':[{'token_id':uid2,'up':200*1024**2,'down':1100*1024**2}]}).json
+        self.assertEqual(rep['throttled'].get(str(uid2)) or rep['throttled'].get(uid2), '1mbps')
+        sh = next(x for s in self.client.get('/api/admin/servers/billing?pool=corp').json['servers'] if s['host']=='tff-sjc-1' for x in s['tenant_shares'] if x['tenant_id']==t2_id)
+        self.assertEqual(sh['allocated_gb'], 600.0)
+
+        self.client.put(f'/api/admin/tenants/{t2_id}', json={'over_action':'pause'})
+        self.assertIn('企业本月流量已达上限', self.client.get(f'/sub/{tok2}/clash.yaml').data.decode())
+
+
 class ScriptTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

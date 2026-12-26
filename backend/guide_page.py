@@ -61,6 +61,8 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
         "downloads": (policy.get("downloads") or {}),
         "iosNote": (policy.get("ios_appstore_note") or ""),
         "iosGuideUrl": (policy.get("ios_guide_url") or ""),
+        "brandTitle": (policy.get("brand_title") or (f"{policy.get('tenant_name')} · 办公网络接入指南" if is_corp and policy.get("tenant_name") and policy.get("tenant_name") != "默认企业" else "")),
+        "brandSubtitle": (policy.get("brand_subtitle") or ""),
         "directNodes": direct_nodes or {"general": [], "sr": []},
         "urls": {
             "clash": f"{sub_root}/clash.yaml",
@@ -78,7 +80,7 @@ h1{{font-size:19px;margin:0 0 8px}} p{{color:#8b9bb4;font-size:14px;line-height:
         },
     }
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    page_suffix = "企业办公网络接入指南" if is_corp else "一键接入指南"
+    page_suffix = ((corp_policy or {}).get("brand_title") or (f"{(corp_policy or {}).get('tenant_name')} · 办公网络接入指南" if (corp_policy or {}).get("tenant_name") and (corp_policy or {}).get("tenant_name") != "默认企业" else "企业办公网络接入指南")) if is_corp else "一键接入指南"
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -169,7 +171,7 @@ body{{background-color:var(--bg);background-image:var(--aurora);background-repea
       <div class="brand">
         <svg width="36" height="36" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;border-radius:10px;box-shadow:0 4px 12px rgba(16,185,129,.24)"><defs><linearGradient id="gdbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10b981"/><stop offset="55%" stop-color="#0d9488"/><stop offset="100%" stop-color="#0284c7"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#gdbg)"/><rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.8" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5"/><path d="M16 32L43 16v32L16 32z" fill="rgba(255,255,255,.16)" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><circle cx="16" cy="32" r="6" fill="#fff"/><circle cx="43" cy="16" r="5.2" fill="#fff"/><circle cx="43" cy="48" r="5.2" fill="#fff"/><path d="M51 9.5l1.7 3.8 3.8 1.7-3.8 1.7-1.7 3.8-1.7-3.8-3.8-1.7 3.8-1.7z" fill="#fff"/></svg>
         <div>
-          <div class="title"><span id="subTitle"></span><span id="deptPill" class="pill corp" style="display:none"></span></div>
+          <div id="brandHdr" style="font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:2px;display:none"></div><div class="title"><span id="subTitle"></span><span id="deptPill" class="pill corp" style="display:none"></span></div>
           <span class="pill" id="statusPill">订阅有效 · 导入即用</span>
         </div>
       </div>
@@ -543,6 +545,8 @@ function renderDownloads(){
 (function init(){
   renderGuideThemeBtn();
   document.getElementById('subTitle').textContent = DATA.label;
+  if(DATA.brandTitle){ const bh=document.getElementById('brandHdr'); if(bh){ bh.textContent=DATA.brandTitle; bh.style.display='block'; } }
+  if(DATA.brandSubtitle && !DATA.throttled){ document.getElementById('statusPill').textContent = DATA.brandSubtitle; }
   if(DATA.isCorp && DATA.dept){
     const dp = document.getElementById('deptPill');
     dp.textContent = DATA.dept; dp.style.display = 'inline-block';

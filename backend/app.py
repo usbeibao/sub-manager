@@ -18,6 +18,8 @@ from api.templates import bp as templates_bp
 from api.backup import bp as backup_bp
 from api.report import bp as report_bp
 from api.corp import bp as corp_bp
+from api.tenants import bp as tenants_bp
+import tenants_store
 import api.templates as templates_mod
 
 
@@ -101,12 +103,21 @@ def create_app():
             return jsonify({"error": f"登录失败次数过多，请 {retry_after} 秒后再试"}), 429
 
         data = request.get_json(force=True) or {}
-        if auth.verify_admin_password(data.get("password", "")):
-            auth.clear_login_failure()
-            auth.login_admin()
-            return jsonify({"ok": True})
+        uname = str(data.get("username") or "").strip()
+        pw = data.get("password", "")
+        if uname.lower() in ("", "admin"):
+            if auth.verify_admin_password(pw):
+                auth.clear_login_failure()
+                auth.login_admin(role="super", tenant_id=0, username="admin")
+                return jsonify({"ok": True, "role": "super"})
+        else:
+            adm = tenants_store.verify_tenant_admin(uname, pw)
+            if adm:
+                auth.clear_login_failure()
+                auth.login_admin(role="tenant", tenant_id=adm["tenant_id"], username=adm["username"])
+                return jsonify({"ok": True, "role": "tenant", "tenant_id": adm["tenant_id"]})
         auth.record_login_failure()
-        return jsonify({"error": "密码错误"}), 401
+        return jsonify({"error": "账号或密码错误（或企业已停用）"}), 401
 
     @app.post("/api/logout")
     def logout():
@@ -115,16 +126,27 @@ def create_app():
 
     @app.get("/api/bootstrap")
     def bootstrap_state():
-        if not session.get("is_admin"):
+        if not auth._session_valid():
             return jsonify({"is_admin": False})
+        if auth.is_super_admin():
+            tid = auth.current_tenant_id(request)
+            return jsonify({
+                "is_admin": True, "role": "super", "username": "admin", "tenant_id": tid,
+                "tenants": tenants_store.list_tenants(), "corp_hosts": tenants_store.list_corp_hosts(),
+                "nodes": models.list_nodes(), "tokens": models.list_tokens(),
+                "push_token": auth.get_push_token(), "corp_policy": models.get_corp_policy(tid),
+                "server_billing": models.list_server_billing(role="super"),
+                "server_candidates": models.list_server_candidates(),
+            })
+        tid = auth.current_tenant_id()
         return jsonify({
-            "is_admin": True,
-            "nodes": models.list_nodes(),
-            "tokens": models.list_tokens(),
-            "push_token": auth.get_push_token(),
-            "corp_policy": models.get_corp_policy(),
-            "server_billing": models.list_server_billing(),
-            "server_candidates": models.list_server_candidates(),
+            "is_admin": True, "role": "tenant", "username": auth.current_username(), "tenant_id": tid,
+            "tenants": [tenants_store.get_tenant(tid)], "corp_hosts": [],
+            "nodes": tenants_store.list_nodes_for_tenant(tid, redact=True),
+            "tokens": models.list_tokens(pool="corp", tenant_id=tid),
+            "push_token": "", "corp_policy": models.get_corp_policy(tid),
+            "server_billing": models.list_server_billing(pool="corp", role="tenant", tenant_id=tid),
+            "server_candidates": [],
         })
 
     @app.after_request
@@ -154,7 +176,7 @@ def create_app():
 
     @app.get("/api/me")
     def me():
-        return jsonify({"is_admin": bool(session.get("is_admin"))})
+        return jsonify({"is_admin": auth._session_valid(), "role": auth.current_role(), "tenant_id": auth.current_tenant_id(), "username": auth.current_username()})
 
     @app.post("/api/change-password")
     @auth.admin_required
@@ -163,11 +185,11 @@ def create_app():
         new = data.get("new_password", "")
         if len(new) < 8:
             return jsonify({"error": "密码至少 8 位"}), 400
-        auth.change_admin_password(new)
+        auth.change_admin_password(new) if auth.is_super_admin() else tenants_store.change_tenant_admin_password(auth.current_username(), new)
         return jsonify({"ok": True})
 
     @app.get("/api/push-token")
-    @auth.admin_required
+    @auth.super_admin_required
     def push_token():
         return jsonify({"push_token": auth.get_push_token()})
 
@@ -179,6 +201,7 @@ def create_app():
     app.register_blueprint(backup_bp)
     app.register_blueprint(report_bp)
     app.register_blueprint(corp_bp)
+    app.register_blueprint(tenants_bp)
 
     # ---- 前端静态文件 (Vue 打包后放 /app/static) ----
     @app.get("/")

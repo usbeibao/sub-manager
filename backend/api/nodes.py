@@ -10,7 +10,8 @@ from flask import Blueprint, request, jsonify
 import json
 
 import models
-from auth import admin_required, push_token_required
+from auth import admin_required, super_admin_required, push_token_required, is_super_admin, current_tenant_id
+import tenants_store
 
 bp = Blueprint("nodes", __name__)
 
@@ -68,12 +69,14 @@ def _validate(data):
 @bp.get("/api/admin/nodes")
 @admin_required
 def list_nodes():
+    if not is_super_admin():
+        return jsonify(tenants_store.list_nodes_for_tenant(current_tenant_id(), redact=True))
     pool = request.args.get("pool")
     return jsonify(models.list_nodes(pool=pool if pool in ("personal", "corp") else None))
 
 
 @bp.post("/api/admin/nodes")
-@admin_required
+@super_admin_required
 def create_node():
     data = request.get_json(force=True)
     err = _validate(data)
@@ -84,7 +87,7 @@ def create_node():
 
 
 @bp.post("/api/admin/nodes/import")
-@admin_required
+@super_admin_required
 def import_nodes():
     """粘贴导入: 解析链接文本(单条/多行/base64订阅), upsert 入库(同 server+port+type 判重更新)"""
     from generators import uri_parser
@@ -126,7 +129,7 @@ def import_nodes():
 
 
 @bp.put("/api/admin/nodes/<int:node_id>")
-@admin_required
+@super_admin_required
 def update_node(node_id):
     if not models.get_node(node_id):
         return jsonify({"error": "节点不存在"}), 404
@@ -139,7 +142,7 @@ def update_node(node_id):
 
 
 @bp.delete("/api/admin/nodes/<int:node_id>")
-@admin_required
+@super_admin_required
 def delete_node(node_id):
     if not models.get_node(node_id):
         return jsonify({"error": "节点不存在"}), 404
@@ -228,7 +231,7 @@ def push_node():
 
 
 @bp.post("/api/admin/nodes/bulk-delete")
-@admin_required
+@super_admin_required
 def bulk_delete_nodes():
     data = request.get_json(force=True) or {}
     ids = data.get("ids", [])
@@ -242,7 +245,7 @@ def bulk_delete_nodes():
 
 
 @bp.post("/api/admin/nodes/bulk-update")
-@admin_required
+@super_admin_required
 def bulk_update_nodes():
     """批量更新节点的 enabled 或 region (其他字段不动)"""
     data = request.get_json(force=True) or {}
@@ -271,7 +274,7 @@ def bulk_update_nodes():
 
 
 @bp.post("/api/admin/nodes/healthcheck")
-@admin_required
+@super_admin_required
 def healthcheck_nodes():
     """对节点做 TCP 端口连通探测(发现宕机/端口变更/服务挂掉这类硬故障)。
     注意: 面板在墙外, 探的是墙外可达性; 不代表客户端从墙内能连。墙的因素需客户端实测。
@@ -311,7 +314,7 @@ def healthcheck_nodes():
 
 
 @bp.get("/api/admin/validate")
-@admin_required
+@super_admin_required
 def validate_config():
     from generators import node_validator, clash
     pool = request.args.get("pool") if request.args.get("pool") in ("personal", "corp") else "personal"
@@ -333,6 +336,6 @@ def validate_config():
 
 
 @bp.get("/api/admin/sync-logs")
-@admin_required
+@super_admin_required
 def get_sync_logs():
     return jsonify({"logs": models.list_sync_logs(50)})

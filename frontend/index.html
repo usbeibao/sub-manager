@@ -1114,6 +1114,7 @@ document.addEventListener('DOMContentLoaded', function(){
         </div>
       </div>
       <label>管理员密码</label>
+      <input type="text" v-model="loginUser" @keyup.enter="login" placeholder="登录账号 (超管填 admin 或留空，企业填专属账号)" style="margin-bottom:10px" autocomplete="username">
       <input type="password" v-model="loginPw" @keyup.enter="login" placeholder="输入管理员密码..." autofocus>
       <button class="primary lg" style="margin-top:16px;width:100%" @click="login">解锁控制台</button>
       <div v-if="loginErr" style="color:var(--danger);margin-top:12px;font-size:12.5px;text-align:center">{{loginErr}}</div>
@@ -1129,14 +1130,14 @@ document.addEventListener('DOMContentLoaded', function(){
           <div>
             <div class="brand-title">
               <span>星枢<span class="brand-en"> · Sub-Manager</span></span>
-              <span class="ver-badge badge accent mono">v3.8</span>
+              <span class="ver-badge badge accent mono">v4.0</span>
             </div>
-            <div class="brand-sub">{{activePool==='corp' ? '企业办公多租户管控 · 一人一码与小红书多国分流' : '个人自建节点编排与多客户端纯净订阅分发'}}</div>
+            <div class="brand-sub">{{activePool==='corp' ? (currentTenant ? ((currentTenant.brand_title || currentTenant.name) + (isSuper ? ' · 多租户超管视角' : (' · 企业管理员 ' + adminUser))) : '企业办公多租户管控') : '个人自建节点编排与多客户端纯净订阅分发'}}</div>
           </div>
         </div>
         <div class="row header-actions" style="flex-wrap:nowrap">
           <div class="pool-switch" title="切换个人自用 / 企业办公隔离空间">
-            <button class="pool-btn" :class="{active:activePool==='personal'}" @click="switchPool('personal')"><span class="ico" v-html="icons.home"></span><span>个人</span></button>
+            <button v-if="isSuper" class="pool-btn" :class="{active:activePool==='personal'}" @click="switchPool('personal')"><span class="ico" v-html="icons.home"></span><span>个人</span></button>
             <button class="pool-btn" :class="{active:activePool==='corp'}" @click="switchPool('corp')"><span class="ico" v-html="icons.building"></span><span>企业</span></button>
           </div>
           <button class="sm" @click="cycleAccent" :title="'当前配色: '+accentName"><span class="accent-dot"></span><span>{{accentShort}}</span></button>
@@ -1147,16 +1148,18 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="nav-strip-wrap">
         <div class="nav-strip">
           <div class="nav-tools">
+            <select v-if="isSuper && activePool==='corp'" v-model.number="activeTenantId" @change="switchTenant(activeTenantId)" style="height:32px;width:auto;min-width:136px;max-width:210px;padding:0 10px;border-radius:9px;font-weight:700;font-size:12.5px;border:1px solid var(--accent);background:var(--bg-elev);color:var(--fg)"><option v-for="tn in tenants" :key="tn.id" :value="tn.id">🏢 {{tn.name}}{{!tn.enabled?' (停用)':''}}</option></select>
+            <button v-if="isSuper" class="sm nav-btn" @click="openTenantsModal"><span class="ico ic-amber" v-html="icons.building"></span><span>企业与权限</span></button>
             <button v-if="activePool==='corp'" class="sm nav-btn" @click="openCorpPolicy"><span class="ico ic-emerald" v-html="icons.sliders"></span><span>企业策略</span></button>
             <button v-if="activePool==='corp'" class="sm nav-btn" @click="openCorpTraffic"><span class="ico ic-blue" v-html="icons.chart"></span><span>流量排行</span></button>
             <button class="sm nav-btn" @click="openServerModal"><span class="ico ic-cyan" v-html="icons.drive"></span><span>机房流量<template v-if="poolServers.length"> ({{poolServers.length}})</template></span></button>
             <button class="sm nav-btn" @click="openDownloadsModal"><span class="ico ic-emerald" v-html="icons.download"></span><span>客户端下载</span></button>
-            <button class="sm nav-btn" @click="openTemplates"><span class="ico ic-violet" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
+            <button v-if="isSuper" class="sm nav-btn" @click="openTemplates"><span class="ico ic-violet" v-html="icons.layers"></span><span>{{activePool==='corp'?'企业模板':'分流模板'}}</span></button>
             <button class="sm nav-btn" @click="openPreview"><span class="ico ic-rose" v-html="icons.eye"></span><span>订阅预览</span></button>
             <span class="nav-sep"></span>
-            <button class="sm nav-btn" @click="openSyncLogs"><span class="ico ic-blue" v-html="icons.clock"></span><span>同步记录</span></button>
-            <button class="sm nav-btn" @click="showPush=true"><span class="ico ic-amber" v-html="icons.key"></span><span>部署密钥</span></button>
-            <button class="sm nav-btn" @click="showBackup=true"><span class="ico ic-emerald" v-html="icons.db"></span><span>数据备份</span></button>
+            <button v-if="isSuper" class="sm nav-btn" @click="openSyncLogs"><span class="ico ic-blue" v-html="icons.clock"></span><span>同步记录</span></button>
+            <button v-if="isSuper" class="sm nav-btn" @click="showPush=true"><span class="ico ic-amber" v-html="icons.key"></span><span>部署密钥</span></button>
+            <button v-if="isSuper" class="sm nav-btn" @click="showBackup=true"><span class="ico ic-emerald" v-html="icons.db"></span><span>数据备份</span></button>
             <button class="sm nav-btn" @click="showPw=true"><span class="ico ic-slate" v-html="icons.lock"></span><span>修改密码</span></button>
           </div>
           <span class="muted kbd-hint" style="font-size:11.5px;white-space:nowrap">快捷键: <kbd class="badge">/</kbd> 搜索 · <kbd class="badge">Esc</kbd> 关弹窗</span>
@@ -1209,7 +1212,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <section class="panel">
         <div class="panel-hd">
           <div class="row" style="flex:1;min-width:240px">
-            <h2><span class="title-ico" v-html="icons.server"></span><span>{{activePool==='corp'?'企业办公节点池':'个人节点矩阵'}}</span> <span class="badge mono">{{filteredNodes.length}}<span v-if="searchQuery"> / {{poolNodes.length}}</span></span></h2>
+            <h2><span class="title-ico" v-html="icons.server"></span><span>{{activePool==='corp'?'企业办公节点池':'个人节点矩阵'}}</span><button v-if="isSuper && activePool==='corp' && tenants.length>1" class="sm" style="margin-left:8px;height:24px;padding:0 8px;font-size:11.5px" @click="showAllCorpNodes=!showAllCorpNodes">{{showAllCorpNodes?'仅看当前企业节点':'查看全部企业节点'}}</button> <span class="badge mono">{{filteredNodes.length}}<span v-if="searchQuery"> / {{poolNodes.length}}</span></span></h2>
             <div class="search-wrap" v-if="poolNodes.length || searchQuery">
               <span class="search-ico" v-html="icons.search"></span>
               <input ref="searchInput" type="text" v-model="searchQuery" placeholder="筛选名称 / 域名 / 协议 / 备注...">
@@ -1219,22 +1222,22 @@ document.addEventListener('DOMContentLoaded', function(){
           <div class="row node-ops">
             <button class="sm" v-if="poolNodes.length" @click="validateConfig"><span class="ico ic-emerald" v-html="icons.check"></span><span>检测配置</span></button>
             <button class="sm" v-if="poolNodes.length" @click="healthCheck"><span class="ico ic-blue" v-html="icons.activity"></span><span>检测活性</span></button>
-            <button class="sm" @click="showImport=true"><span class="ico ic-violet" v-html="icons.clipboard"></span><span>粘贴导入</span></button>
-            <button class="primary sm" @click="openNode()"><span class="ico" v-html="icons.plus"></span><span>新增节点</span></button>
+            <button v-if="isSuper" class="sm" @click="showImport=true"><span class="ico ic-violet" v-html="icons.clipboard"></span><span>粘贴导入</span></button>
+            <button v-if="isSuper" class="primary sm" @click="openNode()"><span class="ico" v-html="icons.plus"></span><span>新增节点</span></button>
           </div>
         </div>
 
         <div v-if="selectedNodes.length>0" class="row" style="margin-bottom:12px;padding:10px 12px;background:var(--accent-soft);border:1px solid var(--border);border-radius:10px">
           <span style="font-size:12.5px">已选 <b>{{selectedNodes.length}}</b> 个节点</span>
-          <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(true)">批量启用</button>
-          <button class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(false)">批量禁用</button>
+          <button v-if="isSuper" class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(true)">批量启用</button>
+          <button v-if="isSuper" class="sm" :disabled="bulkBusy" @click="bulkSetEnabled(false)">批量禁用</button>
           <select :disabled="bulkBusy" style="width:auto;height:32px;font-size:12px" @change="bulkSetRegion($event.target.value);$event.target.value=''">
             <option value="">改地区为...</option>
             <option v-for="r in regionOpts" :key="r.v" :value="r.v">{{r.n}}</option>
           </select>
-          <button v-if="activePool==='corp'" class="sm" :disabled="bulkBusy" @click="bulkSetMultiUser(true)">设为一人一码</button>
-          <button class="sm" :disabled="bulkBusy" @click="bulkMovePool">{{activePool==='corp'?'移至个人池':'移至企业池'}}</button>
-          <button class="sm danger" :disabled="bulkBusy" @click="bulkDelete">{{bulkBusy?'处理中...':'批量删除'}}</button>
+          <button v-if="isSuper && activePool==='corp'" class="sm" :disabled="bulkBusy" @click="bulkSetMultiUser(true)">设为一人一码</button>
+          <button v-if="isSuper" class="sm" :disabled="bulkBusy" @click="bulkMovePool">{{activePool==='corp'?'移至个人池':'移至企业池'}}</button>
+          <button v-if="isSuper" class="sm danger" :disabled="bulkBusy" @click="bulkDelete">{{bulkBusy?'处理中...':'批量删除'}}</button>
           <button class="sm" @click="selectedNodes=[]">取消</button>
         </div>
 
@@ -1266,7 +1269,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <tbody>
               <tr class="region-row" @click="toggleRegion(grp.region)" style="cursor:pointer">
                 <td @click.stop>
-                  <input type="checkbox"
+                  <input v-if="isSuper" type="checkbox"
                     :checked="grp.nodes.every(n=>selectedNodes.includes(n.id))"
                     :indeterminate.prop="grp.nodes.some(n=>selectedNodes.includes(n.id))&&!grp.nodes.every(n=>selectedNodes.includes(n.id))"
                     @change="e=>{const ids=grp.nodes.map(n=>n.id);if(e.target.checked){const s=new Set(selectedNodes);ids.forEach(id=>s.add(id));selectedNodes=[...s];}else{selectedNodes=selectedNodes.filter(id=>!ids.includes(id));}}">
@@ -1284,12 +1287,12 @@ document.addEventListener('DOMContentLoaded', function(){
                 </td>
               </tr>
               <tr v-for="n in grp.nodes" v-show="!collapsedRegions[grp.region]" :key="n.id" class="node-item" :style="selectedNodes.includes(n.id)?'background:var(--hover)':''">
-                <td><input type="checkbox" :value="n.id" v-model="selectedNodes"></td>
+                <td><input v-if="isSuper" type="checkbox" :value="n.id" v-model="selectedNodes"></td>
                 <td class="cell-name">
                   <span class="dot" :class="(n._alive!=null) ? (n._alive?'on':'off') : (n.enabled && n.source_active!==0?'on':'off')"></span>
                   <span v-if="n._alive!==undefined && n._latency!=null" class="badge accent mono" style="margin-right:4px">{{n._latency}}ms</span>
                   <span>{{n.name}}</span>
-                  <span v-if="n.multi_user" class="badge accent" style="margin-left:6px">一人一码</span>
+                  <span v-if="n.multi_user" class="badge accent" style="margin-left:6px">一人一码</span><span v-if="isSuper && activePool==='corp' && currentTenant && currentTenant.allowed_hosts && currentTenant.allowed_hosts[nodeHostKey(n)]" class="badge" style="margin-left:6px">配额 {{currentTenant.allowed_hosts[nodeHostKey(n)]}}%</span>
                   <span v-if="!n.enabled" class="badge" style="margin-left:6px">已禁用</span>
                   <span v-if="n.source_active===0" class="badge warn" style="margin-left:6px">来源停用</span>
                   <span v-if="n.note" class="muted" style="display:block;font-size:11.5px;font-weight:400;margin-top:2px">{{n.note}}</span>
@@ -1299,12 +1302,12 @@ document.addEventListener('DOMContentLoaded', function(){
                   <span v-if="n.params&&n.params.network==='xhttp'" class="tag tuic" style="margin-left:4px">xhttp</span>
                   <span v-if="n.params&&n.params.mport" class="badge" style="margin-left:4px">跳跃</span>
                 </td>
-                <td data-label="连接地址" class="mono muted">{{n.server}}</td>
-                <td data-label="服务端口" class="mono">{{n.port}}</td>
+                <td data-label="连接地址" class="mono muted">{{isSuper ? n.server : '受管专线'}}</td>
+                <td data-label="服务端口" class="mono">{{isSuper ? (n.port||'') : '-'}}</td>
                 <td class="cell-ops">
                   <div class="row" style="justify-content:flex-end">
-                    <button class="sm" @click="openNode(n)">编辑</button>
-                    <button class="sm danger" @click="delNode(n)">删除</button>
+                    <button v-if="isSuper" class="sm" @click="openNode(n)">编辑</button>
+                    <button v-if="isSuper" class="sm danger" @click="delNode(n)">删除</button>
                   </div>
                 </td>
               </tr>
@@ -1504,7 +1507,7 @@ document.addEventListener('DOMContentLoaded', function(){
         </div>
       </div>
       <div class="row" style="justify-content:flex-end;margin-top:16px">
-        <button @click="showImport=false;importText='';importResult=null">关闭</button>
+        <button v-if="isSuper" @click="showImport=false;importText='';importResult=null">关闭</button>
         <button class="primary" @click="doImport" :disabled="importing">{{importing?'导入中...':'解析并导入'}}</button>
       </div>
     </div>
@@ -1515,7 +1518,7 @@ document.addEventListener('DOMContentLoaded', function(){
     <div class="modal lg">
       <div class="sheet-grip"></div>
       <div class="between" style="margin-bottom:10px">
-        <h2><span class="title-ico" v-html="icons.download"></span><span>客户端安装包与下载指引 — {{activePool==='corp'?'企业办公空间':'个人自用空间'}}</span></h2>
+        <h2><span class="title-ico" v-html="icons.download"></span><span>客户端安装包与下载指引 — {{activePool==='corp' ? ('企业：' + ((currentTenant && currentTenant.name) || '默认企业')) : '个人自用空间'}}</span></h2>
         <span class="badge accent">填写链接后自动在交付页生效</span>
       </div>
       <p class="muted" style="font-size:12.5px;margin-bottom:12px">
@@ -1899,8 +1902,8 @@ document.addEventListener('DOMContentLoaded', function(){
         <h2>⚙️ 企业办公策略与客户端分发中心</h2>
         <div class="row">
           <button class="sm" :class="policyTab==='quota'?'primary':''" @click="policyTab='quota'">配额与风控</button>
-          <button class="sm" :class="policyTab==='l7'?'primary':''" @click="policyTab='l7'">🛡 路由黑白名单</button>
-          <button class="sm" :class="policyTab==='downloads'?'primary':''" @click="policyTab='downloads'">Seafile 客户端下载</button>
+          <button v-if="isSuper" class="sm" :class="policyTab==='l7'?'primary':''" @click="policyTab='l7'">🛡 路由黑白名单</button>
+          <button v-if="false" class="sm" :class="policyTab==='downloads'?'primary':''" @click="policyTab='downloads'">Seafile 客户端下载</button>
         </div>
       </div>
 
@@ -1911,7 +1914,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <div><label>每日零点重置时区</label><input class="mono" v-model="policyForm.utc_offset" placeholder="+08:00"></div>
         </div>
         <div class="grid3">
-          <div><label>企业专属订阅域名 (留空=用当前域名)</label><input class="mono" v-model="policyForm.corp_sub_base_url" placeholder="https://sub-corp.example.com"></div>
+          <div><label>企业专属订阅域名 (留空=用当前域名)</label><input class="mono" :disabled="!isSuper" v-model="policyForm.corp_sub_base_url" placeholder="https://sub-corp.example.com"></div>
           <div><label>单人 24h 活跃 IP 上限 (0=不限)</label><input type="number" min="0" step="1" v-model.number="policyForm.default_ip_limit_24h"></div>
           <div><label>24h IP 超限处置动作</label>
             <select v-model="policyForm.ip_over_action">
@@ -1948,6 +1951,7 @@ document.addEventListener('DOMContentLoaded', function(){
           </label>
         </div>
 
+        <div class="grid2" style="margin-top:8px"><div><label>交付页自定义品牌标题 (留空用企业名)</label><input v-model="policyForm.brand_title" placeholder="如：Buer Travel · 全球办公网络"></div><div><label>交付页状态胶囊副标题 (选填)</label><input v-model="policyForm.brand_subtitle" placeholder="如：企业专属线路 · 导入即用"></div></div>
         <label>交付页顶部办公提示语 (展示在员工接入指南顶部，可随时修改或清空)</label>
         <input v-model="policyForm.onboarding_notice" placeholder="如：手机端运营小红书请拔除国内 SIM 卡并关闭定位权限...">
       </div>
@@ -2043,6 +2047,7 @@ document.addEventListener('DOMContentLoaded', function(){
         <h2>📊 企业员工流量账单 ({{trafficData.day||'今日'}})</h2>
         <div class="row"><button class="sm soft" @click="showCorpTraffic=false;openServerModal()">🖥 机房月流量管理</button><button class="sm" @click="openCorpTraffic">↻ 刷新实时数据</button></div>
       </div>
+      <div v-if="currentTenant && currentTenant.monthly_quota_gb>0" style="margin-bottom:12px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)" class="between"><div><b>本月企业总流量封顶：</b><span class="mono">{{fmtBytes(currentTenant.month_used_bytes)}} / {{currentTenant.monthly_quota_gb}} GB ({{currentTenant.month_usage_pct}}%)</span><span class="muted" style="font-size:12px;margin-left:8px">每月 {{currentTenant.billing_day}} 号重置</span></div><span class="badge" :class="currentTenant.month_paused?'danger':(currentTenant.month_throttled?'warn':'accent')">{{currentTenant.month_paused?'已达上限暂停':(currentTenant.month_throttled?('全企业软限速 '+currentTenant.over_throttle_rate):'额度正常')}}</span></div>
       <div v-if="trafficData.agents && trafficData.agents.length" class="row" style="margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-elev)">
         <span class="muted" style="font-size:12px">在线节点 Agent:</span>
         <span v-for="ag in trafficData.agents" :key="ag.source_id" class="badge accent">
@@ -2085,14 +2090,14 @@ document.addEventListener('DOMContentLoaded', function(){
         <h2>🖥 服务器机房月流量与账单周期 ({{activePool==='corp'?'🏢 企业池':'🏠 个人池'}})</h2>
         <div class="row">
           <button class="sm" @click="loadServerBilling">↻ 刷新</button>
-          <button class="sm primary" @click="newServerBilling">+ 添加服务器账单</button>
+          <button v-if="isSuper" class="sm primary" @click="newServerBilling">+ 添加服务器账单</button>
         </div>
       </div>
       <p class="muted" style="font-size:12px;margin-bottom:12px">
         节点运行 <code class="mono">sub_agent.py</code> 后每 60 秒自动采集物理网卡真实流量；中途接入可填写「校准当前已用 GB」与机房后台对齐，到账单日自动归零进入下一周期。
       </p>
 
-      <div v-if="poolCandidates.length" class="row" style="margin-bottom:12px;padding:9px 12px;border:1px dashed var(--border);border-radius:10px;background:var(--bg-elev)">
+      <div v-if="isSuper && poolCandidates.length" class="row" style="margin-bottom:12px;padding:9px 12px;border:1px dashed var(--border);border-radius:10px;background:var(--bg-elev)">
         <span class="muted" style="font-size:12px">发现未设账单的节点机（点击一键纳管）：</span>
         <button v-for="c in poolCandidates" :key="c.host" class="sm soft" @click="quickAddCandidate(c)">+ {{c.host}}</button>
       </div>
@@ -2139,7 +2144,7 @@ document.addEventListener('DOMContentLoaded', function(){
       </div>
       <div v-else style="max-height:50vh;overflow:auto">
         <table>
-          <thead><tr><th>服务器 / 网卡</th><th>账单周期与重置</th><th>本周期机房已用 / 额度</th><th>网卡入出 &amp; 实名净荷对照</th><th style="text-align:right">操作</th></tr></thead>
+          <thead><tr><th>服务器 / 网卡</th><th>账单周期与重置</th><th>本周期机房已用 / 额度</th><th v-if="isSuper">网卡入出 &amp; 实名净荷对照</th><th v-if="isSuper" style="text-align:right">操作</th></tr></thead>
           <tbody>
             <tr v-for="s in poolServers" :key="s.host">
               <td>
@@ -2159,13 +2164,13 @@ document.addEventListener('DOMContentLoaded', function(){
                   <span class="muted"> / {{s.monthly_quota_gb>0?(s.monthly_quota_gb+' GB'):'不限'}}</span>
                   <span v-if="s.monthly_quota_gb>0" class="badge" :class="s.status==='danger'?'danger':(s.status==='warn'?'warn':'accent')" style="margin-left:4px">{{s.usage_pct}}%</span>
                 </div>
-                <div class="muted" style="font-size:11.5px">今日增量: {{fmtBytes(s.today_used_bytes)}}</div>
+                <div class="muted" style="font-size:11.5px">今日增量: {{fmtBytes(s.today_used_bytes)}}<span v-if="!isSuper && s.share_pct" class="badge accent" style="margin-left:6px">分配比例 {{s.share_pct}}%</span></div><div v-if="isSuper && s.pool==='corp' && s.tenant_shares && s.tenant_shares.length" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);font-size:11.5px"><div class="muted">企业配额分配合计: <b :style="s.allocated_pct_total>100?'color:var(--warn)':''">{{s.allocated_pct_total}}%</b></div><div v-for="sh in s.tenant_shares" :key="sh.tenant_id" style="display:flex;justify-content:space-between;gap:8px;margin-top:2px"><span>🏢 {{sh.tenant_name}} ({{sh.share_pct}}%<template v-if="sh.allocated_gb>0"> · {{sh.allocated_gb}}G</template>)</span><span class="mono">{{fmtBytes(sh.used_bytes)}} <span class="muted">({{sh.of_xray_pct}}%)</span></span></div></div>
               </td>
-              <td class="mono muted" style="font-size:11.5px">
+              <td v-if="isSuper" class="mono muted" style="font-size:11.5px">
                 <div>网卡 ↓{{fmtBytes(s.cycle_rx_bytes)}} / ↑{{fmtBytes(s.cycle_tx_bytes)}}</div>
                 <div>实名代理净荷: {{fmtBytes(s.cycle_xray_bytes)}}</div>
               </td>
-              <td>
+              <td v-if="isSuper">
                 <div class="row" style="justify-content:flex-end">
                   <button class="sm" @click="editServerBilling(s)">编辑/校准</button>
                   <button class="sm danger" @click="removeServerBilling(s)">删除</button>
@@ -2178,6 +2183,79 @@ document.addEventListener('DOMContentLoaded', function(){
       <div class="row" style="justify-content:flex-end;margin-top:14px">
         <button @click="showServerModal=false">关闭</button>
       </div>
+    </div>
+  </div>
+
+  <div v-if="showTenantsModal && isSuper" class="modal-bg" @click.self="showTenantsModal=false">
+    <div class="modal lg">
+      <div class="sheet-grip"></div>
+      <div class="between" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
+        <h2>🏢 多企业租户、机房流量分配与权限管理</h2>
+        <div class="row">
+          <button class="sm" :class="tenantTab==='tenants'?'soft':''" @click="tenantTab='tenants'">企业与流量池 ({{tenants.length}})</button>
+          <button class="sm" :class="tenantTab==='admins'?'soft':''" @click="tenantTab='admins'">企业子管理员 ({{tenantAdmins.length}})</button>
+          <button v-if="tenantTab==='tenants'" class="sm primary" @click="openTenantForm()">+ 新增企业</button>
+        </div>
+      </div>
+      <div v-if="tenantTab==='tenants'">
+        <div v-if="tenantForm" style="padding:14px;border:1px solid var(--accent);border-radius:12px;margin-bottom:14px;background:var(--bg-elev)">
+          <div class="between" style="margin-bottom:8px"><b>{{tenantForm.id?('编辑企业 — '+tenantForm.name):'新建独立企业空间'}}</b><label style="margin:0;display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" v-model="tenantForm.enabled"> 启用该企业</label></div>
+          <div class="grid3">
+            <div><label style="margin-top:0">企业名称</label><input v-model="tenantForm.name" placeholder="如：途风旅游 / Buer Travel"></div>
+            <div><label style="margin-top:0">专属订阅域名 (选填)</label><input class="mono" v-model="tenantForm.sub_base_url" placeholder="https://sub.company-b.com"></div>
+            <div><label style="margin-top:0">交付页品牌标题</label><input v-model="tenantForm.brand_title" placeholder="留空默认：企业名 · 办公网络"></div>
+          </div>
+          <div class="grid3">
+            <div><label>企业月总流量封顶 (GB, 0=不限)</label><div class="row" style="gap:5px"><input type="number" min="0" step="10" v-model.number="tenantForm.monthly_quota_gb" style="flex:1"><button type="button" class="sm" @click="calcShareCap">按比例汇总</button></div></div>
+            <div><label>月账单重置日 (1~31)</label><input type="number" min="1" max="31" v-model.number="tenantForm.billing_day"></div>
+            <div><label>月流量超额动作</label><select v-model="tenantForm.over_action"><option value="warn">仅告警提醒</option><option value="throttle">全企业软限速 ({{tenantForm.over_throttle_rate||'2mbps'}})</option><option value="pause">全企业暂停服务</option></select></div>
+          </div>
+          <div style="margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--border2)">
+            <div class="between" style="margin-bottom:6px;flex-wrap:wrap"><b>多对多共享节点池与流量比例分配</b><label style="margin:0;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px"><input type="checkbox" v-model="tenantForm.all_corp_nodes"> 自动授权全部企业池节点</label></div>
+            <div v-if="!corpHosts.length" class="muted" style="font-size:12px">当前企业池暂无节点机</div>
+            <div class="grid2" style="gap:8px"><div v-for="h in corpHosts" :key="h.host" class="between" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev)"><span style="font-size:12.5px"><b>{{h.label||h.host}}</b> <span class="muted mono">({{h.node_count}}节点<template v-if="h.monthly_quota_gb>0">·{{h.monthly_quota_gb}}G</template>)</span></span><div class="row" style="gap:4px"><input type="number" min="0" max="100" step="5" v-model.number="shareMap[h.host]" style="width:66px;height:28px;padding:0 6px"><span class="muted" style="font-size:12px">%</span></div></div></div>
+          </div>
+          <div v-if="!tenantForm.id" class="grid2" style="margin-top:8px">
+            <div><label>顺手创建企业管理员账号 (选填)</label><input class="mono" v-model="tenantForm.admin_username" placeholder="如：buer_it"></div>
+            <div><label>初始密码 (选填，≥8位)</label><input type="password" v-model="tenantForm.admin_password" placeholder="至少 8 位密码"></div>
+          </div>
+          <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="sm" @click="tenantForm=null">取消</button><button class="sm primary" @click="saveTenantForm">保存企业配置</button></div>
+        </div>
+        <table>
+          <thead><tr><th>企业名称 / 域名</th><th>员工 / 管理员</th><th>本月总流量 / 封顶</th><th>共享机房与比例</th><th style="text-align:right">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="tn in tenants" :key="tn.id">
+              <td><div style="font-weight:700">{{tn.name}} <span v-if="!tn.enabled" class="badge danger">停用</span><span v-else-if="tn.id===activeTenantId" class="badge accent">当前</span></div><div class="muted mono" style="font-size:11.5px">{{tn.sub_base_url||'默认域名'}}{{tn.brand_title?(' · '+tn.brand_title):''}}</div></td>
+              <td class="mono" style="font-size:12.5px">{{tn.token_count}} 人 / {{tn.admin_count}} 号</td>
+              <td class="mono" style="font-size:12.5px"><b>{{fmtBytes(tn.month_used_bytes)}}</b> <span class="muted">/ {{tn.monthly_quota_gb>0?(tn.monthly_quota_gb+' GB'):'不限'}}</span></td>
+              <td style="font-size:12px"><span v-for="(pct,hk) in tn.allowed_hosts" :key="hk" class="badge" style="margin:2px">{{hk}}: {{pct}}%</span><span v-if="!Object.keys(tn.allowed_hosts||{}).length" class="muted">未分配</span></td>
+              <td><div class="row" style="justify-content:flex-end"><button class="sm soft" @click="switchTenant(tn.id);showTenantsModal=false">进入管理</button><button class="sm" @click="openTenantForm(tn)">编辑</button><button v-if="tn.id>1" class="sm danger" @click="removeTenant(tn)">删除</button></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else>
+        <div style="padding:12px;border:1px solid var(--border);border-radius:11px;margin-bottom:12px;background:var(--bg-elev)">
+          <div class="grid3">
+            <div><label style="margin-top:0">归属企业</label><select v-model.number="adminForm.tenant_id"><option v-for="tn in tenants" :key="tn.id" :value="tn.id">{{tn.name}}</option></select></div>
+            <div><label style="margin-top:0">登录账号</label><input class="mono" v-model="adminForm.username" placeholder="如：buer_it"></div>
+            <div><label style="margin-top:0">初始密码 (≥8位)</label><input type="password" v-model="adminForm.password" placeholder="至少 8 位密码"></div>
+          </div>
+          <div class="between" style="margin-top:8px"><input v-model="adminForm.note" placeholder="备注 (选填)" style="max-width:300px"><button class="sm primary" @click="createSubAdmin">+ 创建企业管理员</button></div>
+        </div>
+        <table>
+          <thead><tr><th>账号</th><th>绑定企业</th><th>状态</th><th>最近登录 / 备注</th><th style="text-align:right">操作</th></tr></thead>
+          <tbody>
+            <tr v-for="a in tenantAdmins" :key="a.id">
+              <td class="mono" style="font-weight:700">{{a.username}}</td><td><span class="badge accent">{{a.tenant_name||('#'+a.tenant_id)}}</span></td>
+              <td><span class="badge" :class="a.enabled?'accent':'danger'">{{a.enabled?'正常':'禁用'}}</span></td><td class="muted" style="font-size:12px">{{a.last_login||'未登录'}}{{a.note?(' · '+a.note):''}}</td>
+              <td><div class="row" style="justify-content:flex-end"><button class="sm" @click="resetSubAdminPw(a)">改密</button><button class="sm" @click="toggleSubAdmin(a)">{{a.enabled?'禁用':'启用'}}</button><button class="sm danger" @click="removeSubAdmin(a)">删除</button></div></td>
+            </tr>
+            <tr v-if="!tenantAdmins.length"><td colspan="5" class="muted" style="text-align:center;padding:18px">暂无企业子管理员</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:14px"><button @click="showTenantsModal=false">关闭</button></div>
     </div>
   </div>
 
@@ -2207,7 +2285,9 @@ createApp({
     let hasAuthHint = false;
     try { hasAuthHint = localStorage.getItem('sm_authed') === '1'; } catch(e){}
     return {
-      isAdmin:hasAuthHint, authChecking:!hasAuthHint, bootLoading:true, loginPw:'', loginErr:'',
+      isAdmin:hasAuthHint, authChecking:!hasAuthHint, bootLoading:true, adminRole:'super', adminUser:'admin', loginUser:(localStorage.getItem('sm_user')||'admin'), loginPw:'', loginErr:'',
+      tenants:[], corpHosts:[], tenantAdmins:[], activeTenantId:Number(localStorage.getItem('sm_tid')||1)||1,
+      showTenantsModal:false, tenantTab:'tenants', showAllCorpNodes:false, tenantForm:null, shareMap:{}, adminForm:{username:'',password:'',tenant_id:1,note:''},
       activePool: localStorage.getItem('sm_pool')==='corp' ? 'corp' : 'personal',
       nodes:[], tokens:[], pushToken:'', tokSearch:'', tokFilter:'all',
       corpPolicy:{default_daily_quota_gb:5,default_throttle_rate:'2mbps',utc_offset:'+08:00',corp_sub_base_url:'',default_ip_limit_24h:5,ip_over_action:'warn',xhs_allowed_regions:['us','uk','nz','it'],downloads:{windows:[],macos:[],ios:[],android:[]}},
@@ -2297,6 +2377,8 @@ createApp({
   },
   computed:{
     /* 显示当前所处模式状态 (对齐星映 Nebula 规范) */
+    isSuper(){ return this.adminRole !== 'tenant'; },
+    currentTenant(){ return this.tenants.find(t=>Number(t.id)===Number(this.activeTenantId)) || this.tenants[0] || null; },
     themeSvg(){ return this.theme==='system'?this.icons.monitor:(this.theme==='light'?this.icons.sun:this.icons.moon); },
     themeIcon(){ return this.theme==='system'?'⚙️':(this.theme==='light'?'☀️':'🌙'); },
     themeLabel(){ return this.theme==='system'?'自动':(this.theme==='light'?'浅色':'深色'); },
@@ -2307,6 +2389,8 @@ createApp({
       const t=this.nodeForm.type;
       return t&&this.paramsTemplates[t] ? '参考模板: '+this.paramsTemplates[t] : '';
     },
+    isSuperAdmin(){ return this.adminRole !== 'tenant'; },
+    currentTenantName(){ return (this.currentTenant && this.currentTenant.name) || '默认企业'; },
     poolServers(){
       return this.serverBilling.filter(s => (s.pool || 'corp') === this.activePool);
     },
@@ -2314,10 +2398,10 @@ createApp({
       return this.serverCandidates.filter(c => (c.pool || 'personal') === this.activePool);
     },
     poolNodes(){
-      return this.nodes.filter(n => (n.pool || 'personal') === this.activePool);
+      if(!this.isSuper) return this.nodes; if(this.activePool!=='corp') return this.nodes.filter(n=>(n.pool||'personal')==='personal'); const cn=this.nodes.filter(n=>n.pool==='corp'); return (this.showAllCorpNodes||!this.currentTenant||!this.currentTenant.allowed_hosts)?cn:cn.filter(n=>this.currentTenant.allowed_hosts[this.nodeHostKey(n)]);
     },
     poolTokens(){
-      return this.tokens.filter(t => (t.pool || 'personal') === this.activePool);
+      return this.activePool==='corp' ? this.tokens.filter(t => (t.pool||'personal')==='corp' && Number(t.tenant_id||1)===Number(this.activeTenantId)) : this.tokens.filter(t => (t.pool||'personal')==='personal');
     },
     onlineTokensCount(){ return this.poolTokens.filter(t => t.is_online).length; },
     unactivatedTokensCount(){ return this.poolTokens.filter(t => t.enabled && !t.activated).length; },
@@ -2473,31 +2557,35 @@ createApp({
     regionName(r){ const n=(this.regionOpts.find(o=>o.v===r)||{}).n || r; return (this.flags[r]||'')+' '+n; },
     async checkMe(){
       try{
-        const b = await this.api('/api/bootstrap');
+        const b = await (Number(this.activeTenantId) > 1 ? this.api('/api/bootstrap?tenant_id=' + this.activeTenantId) : this.api('/api/bootstrap'));
         this.isAdmin = !!b.is_admin;
         if(b.is_admin){
+          this.adminRole = b.role || 'super';
+          this.adminUser = b.username || 'admin';
+          this.tenants = (b.tenants || []).filter(Boolean);
+          this.corpHosts = b.corp_hosts || [];
+          if(this.adminRole === 'tenant'){
+            this.activePool = 'corp';
+            this.activeTenantId = Number(b.tenant_id || 1);
+          } else if(this.tenants.length && !this.tenants.some(t => Number(t.id) === Number(this.activeTenantId))){
+            this.activeTenantId = Number(this.tenants[0].id);
+          }
           this.nodes = b.nodes || [];
           this.tokens = b.tokens || [];
           this.pushToken = b.push_token || '';
           if(b.corp_policy) this.corpPolicy = b.corp_policy;
           this.serverBilling = b.server_billing || [];
           this.serverCandidates = b.server_candidates || [];
-          try{ localStorage.setItem('sm_authed','1'); }catch(e){}
-        }else{
-          try{ localStorage.removeItem('sm_authed'); }catch(e){}
-        }
-      }catch(e){
-        this.isAdmin = false;
-        try{ localStorage.removeItem('sm_authed'); }catch(err){}
-      }finally{
-        this.bootLoading = false;
-        this.authChecking = false;
-      }
+          try{ localStorage.setItem('sm_authed','1'); localStorage.setItem('sm_tid', String(this.activeTenantId)); }catch(e){}
+        }else{ try{ localStorage.removeItem('sm_authed'); }catch(e){} }
+      }catch(e){ this.isAdmin = false; try{ localStorage.removeItem('sm_authed'); }catch(err){} }
+      finally{ this.bootLoading = false; this.authChecking = false; }
     },
     async login(){
       this.loginErr='';
       try{
-        await this.api('/api/login',{method:'POST',body:JSON.stringify({password:this.loginPw})});
+        await this.api('/api/login',{method:'POST',body:JSON.stringify({username:(this.loginUser||'admin').trim(),password:this.loginPw})});
+        try{ localStorage.setItem('sm_user',(this.loginUser||'admin').trim()); }catch(e){}
         try{ localStorage.setItem('sm_authed','1'); }catch(e){}
         this.isAdmin=true; this.authChecking=false; this.loginPw='';
         this.bootLoading=true;
@@ -2630,7 +2718,7 @@ createApp({
       this.tokenModal=true;
     },
     async saveToken(){
-      const p={label:this.tokenForm.label,pool:this.tokenForm.pool||this.activePool,
+      const p={label:this.tokenForm.label,pool:this.tokenForm.pool||this.activePool,tenant_id:this.activeTenantId,
         dept:this.tokenForm.dept||'',
         daily_quota_gb:this.tokenForm.daily_quota_gb===''?-1:parseFloat(this.tokenForm.daily_quota_gb),
         throttle_rate:this.tokenForm.throttle_rate||'',
@@ -2661,7 +2749,7 @@ createApp({
       this.loadTokens(); this.showToast('令牌已删除');
     },
     copySub(t){ this.copyModal=t; },
-    baseForToken(t){ return (t && t.pool==='corp' && this.corpPolicy.corp_sub_base_url) ? this.corpPolicy.corp_sub_base_url.replace(/\/$/,'') : this.subBase; },
+    baseForToken(t){ if(t&&t.pool==='corp'){ const tn=this.tenants.find(x=>x.id===Number(t.tenant_id||1)); const u=(tn&&tn.sub_base_url)||this.corpPolicy.corp_sub_base_url; if(u) return u.replace(/\/$/,''); } return this.subBase; },
     guideUrl(t){ return `${this.baseForToken(t)}/sub/${t.token}/guide`; },
     subUrl(t,fmt){
       const extMap = {clash:'/clash.yaml',singbox:'/singbox.json','clash-classic':'/clash-classic.yaml',stash:'/stash.yaml',loon:'/loon.lcf',quanx:'/quanx.conf','shadowrocket-conf':'/shadowrocket.conf',shadowrocket:'/nodes.txt',v2ray:'/v2ray.txt',nekobox:'/nekobox.txt'};
@@ -2788,12 +2876,24 @@ createApp({
     async runPreview(){
       try{
         const d=await this.api('/api/admin/preview',{method:'POST',body:JSON.stringify({
-          pool:this.activePool, target:this.pv.target, token:this.pv.token||undefined,
+          pool:this.activePool, tenant_id:this.activeTenantId, target:this.pv.target, token:this.pv.token||undefined,
           include:this.pv.include, exclude:this.pv.exclude})});
         this.pv.content=d.content; this.pv.counts=d.counts; this.pv.total=d.total;
       }catch(e){ this.pv.content='预览出错: '+String(e); }
     },
+    nodeHostKey(n){ const s=String((n&&n.source_id)||'').trim(); if(s) return s.split(':')[0].trim(); const nm=String((n&&n.name)||'').trim(), m=nm.match(/^([A-Za-z0-9]+-[A-Za-z0-9]+-\d+)/); return m?m[1]:(String((n&&n.server)||'').trim()||nm); },
+    async switchTenant(id){ this.activeTenantId=Number(id)||1; try{localStorage.setItem('sm_tid',String(this.activeTenantId));}catch(e){} await this.checkMe(); if(this.currentTenant) this.showToast('已切至：'+this.currentTenant.name); },
+    async openTenantsModal(){ try{ const r=await this.api('/api/admin/tenants'); this.tenants=r.tenants||[]; this.corpHosts=r.corp_hosts||[]; this.tenantAdmins=r.admins||[]; this.tenantForm=null; this.adminForm={username:'',password:'',tenant_id:(this.tenants[0]&&this.tenants[0].id)||1,note:''}; this.showTenantsModal=true; }catch(e){this.showToast(String(e),true);} },
+    openTenantForm(t){ const sm={}; (this.corpHosts||[]).forEach(h=>{sm[h.host]=t?Number((t.allowed_hosts||{})[h.host]||0):100;}); this.shareMap=sm; this.tenantForm=t?{...t}:{id:0,name:'',enabled:true,sub_base_url:'',brand_title:'',brand_subtitle:'',monthly_quota_gb:0,billing_day:1,over_action:'warn',over_throttle_rate:'2mbps',all_corp_nodes:false,admin_username:'',admin_password:''}; },
+    calcShareCap(){ let s=0; (this.corpHosts||[]).forEach(h=>{const p=Number(this.shareMap[h.host]||0); if(p>0&&h.monthly_quota_gb>0) s+=h.monthly_quota_gb*p/100;}); if(this.tenantForm) this.tenantForm.monthly_quota_gb=Math.round(s*10)/10; },
+    async saveTenantForm(){ try{ const p={...this.tenantForm,server_shares:this.shareMap}; await this.api(p.id?('/api/admin/tenants/'+p.id):'/api/admin/tenants',{method:p.id?'PUT':'POST',body:JSON.stringify(p)}); await this.openTenantsModal(); await this.checkMe(); this.showToast('已保存'); }catch(e){this.showToast(String(e),true);} },
+    async removeTenant(t){ if(!confirm('删除企业 '+t.name+' 及名下全部订阅？')) return; try{ await this.api('/api/admin/tenants/'+t.id,{method:'DELETE'}); if(this.activeTenantId===t.id) this.activeTenantId=1; await this.openTenantsModal(); await this.checkMe(); this.showToast('已删除'); }catch(e){this.showToast(String(e),true);} },
+    async createSubAdmin(){ try{ await this.api('/api/admin/tenant-admins',{method:'POST',body:JSON.stringify(this.adminForm)}); await this.openTenantsModal(); this.showToast('已创建'); }catch(e){this.showToast(String(e),true);} },
+    async toggleSubAdmin(a){ try{ await this.api('/api/admin/tenant-admins/'+a.id,{method:'PUT',body:JSON.stringify({enabled:!a.enabled})}); await this.openTenantsModal(); }catch(e){this.showToast(String(e),true);} },
+    async resetSubAdminPw(a){ const pw=prompt('输入新密码(≥8位)：'); if(!pw) return; try{ await this.api('/api/admin/tenant-admins/'+a.id,{method:'PUT',body:JSON.stringify({password:pw})}); this.showToast('已更新'); }catch(e){this.showToast(String(e),true);} },
+    async removeSubAdmin(a){ if(!confirm('删除管理员 '+a.username+'？')) return; try{ await this.api('/api/admin/tenant-admins/'+a.id,{method:'DELETE'}); await this.openTenantsModal(); }catch(e){this.showToast(String(e),true);} },
     switchPool(p){
+      if(!this.isSuper) return;
       this.activePool = p === 'corp' ? 'corp' : 'personal';
       try{ localStorage.setItem('sm_pool', this.activePool); }catch(e){}
       this.selectedNodes = [];
@@ -2835,7 +2935,7 @@ createApp({
     },
     async openDownloadsModal(){
       try{
-        const r = await this.api('/api/admin/downloads?pool=' + this.activePool);
+        const r = await this.api('/api/admin/downloads?pool='+this.activePool+(this.activePool==='corp'?'&tenant_id='+this.activeTenantId:''));
         this.dlForm = {
           downloads: Object.assign({windows:[],macos:[],android:[]}, r.downloads || {}),
           ios_appstore_note: r.ios_appstore_note || '',
@@ -2855,16 +2955,16 @@ createApp({
       try{
         await this.api('/api/admin/downloads', {
           method:'PUT',
-          body:JSON.stringify({pool:this.activePool, ...this.dlForm}),
+          body:JSON.stringify({pool:this.activePool, tenant_id:this.activeTenantId, ...this.dlForm}),
         });
-        if(this.activePool === 'corp') await this.loadBootstrap();
+        if(this.activePool === 'corp') await this.checkMe();
         this.dlModal = false;
         this.showToast('客户端下载配置已保存');
       }catch(e){ this.showToast(String(e), true); }
     },
     async openCorpPolicy(){
       try{
-        const p = await this.api('/api/admin/corp/policy');
+        const p = await this.api('/api/admin/corp/policy?tenant_id='+this.activeTenantId);
         this.corpPolicy = p;
       }catch(e){}
       const clone = JSON.parse(JSON.stringify(this.corpPolicy));
@@ -2877,7 +2977,7 @@ createApp({
         allowDomains: (clone.custom_allow_domains || []).join('\n'),
       };
       this.policyForm = clone;
-      this.showCorpPolicy = true;
+      this.policyTab='quota'; this.showCorpPolicy=true;
     },
     addDownloadItem(os){
       if(!this.policyForm.downloads[os]) this.policyForm.downloads[os] = [];
@@ -2889,7 +2989,7 @@ createApp({
         : '⚠️ 紧急换码确认：宽限期为 0 小时，未刷新订阅的客户端将立即断网！是否继续？';
       if(!confirm(msg)) return;
       try{
-        const r = await this.api('/api/admin/corp/rotate-uuids', {method:'POST', body:JSON.stringify({grace_hours:graceHours})});
+        const r = await this.api('/api/admin/corp/rotate-uuids', {method:'POST', body:JSON.stringify({grace_hours:graceHours,tenant_id:this.activeTenantId})});
         await this.loadTokens();
         this.showToast(`已轮换 ${r.rotated_count} 名员工密钥 (宽限 ${r.grace_hours}h)`);
       }catch(e){ this.showToast(String(e), true); }
@@ -2897,10 +2997,11 @@ createApp({
     async saveCorpPolicy(){
       try{
         const payload = {...this.policyForm, office_ips:this.officeIpsText, custom_block_domains:this.l7Text.blockDomains, custom_block_ips:this.l7Text.blockIps, custom_allow_domains:this.l7Text.allowDomains};
-        const r = await this.api('/api/admin/corp/policy',{method:'PUT',body:JSON.stringify(payload)});
+        delete payload.downloads; delete payload.ios_appstore_note; delete payload.ios_guide_url;
+        const r = await this.api('/api/admin/corp/policy?tenant_id='+this.activeTenantId,{method:'PUT',body:JSON.stringify(payload)});
         this.corpPolicy = r.policy;
         this.showCorpPolicy = false;
-        await this.loadTokens();
+        await this.checkMe();
         this.showToast('企业策略与客户端下载配置已生效');
       }catch(e){ this.showToast(String(e),true); }
     },
@@ -2912,7 +3013,7 @@ createApp({
       if(!this.batchText.trim()){ this.showToast('请粘贴员工名单',true); return; }
       this.batchBusy = true;
       try{
-        const r = await this.api('/api/admin/corp/tokens/batch',{method:'POST',body:JSON.stringify({text:this.batchText})});
+        const r = await this.api('/api/admin/corp/tokens/batch',{method:'POST',body:JSON.stringify({text:this.batchText,tenant_id:this.activeTenantId})});
         await this.loadTokens();
         this.showBatchModal = false;
         this.showToast(`已成功创建 ${r.created_count} 个企业员工账号`);
@@ -2920,13 +3021,13 @@ createApp({
       finally{ this.batchBusy = false; }
     },
     exportCorpCsv(){
-      window.open('/api/admin/corp/tokens/export.csv', '_blank');
+      window.open('/api/admin/corp/tokens/export.csv?tenant_id='+this.activeTenantId, '_blank');
       this.showToast('正在导出员工交付表 CSV');
     },
     async openCorpTraffic(){
       this.showCorpTraffic = true;
       try{
-        this.trafficData = await this.api('/api/admin/corp/traffic');
+        this.trafficData = await this.api('/api/admin/corp/traffic?tenant_id='+this.activeTenantId);
       }catch(e){ this.showToast(String(e),true); }
     },
     billingModeLabel(m){

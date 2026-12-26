@@ -1760,3 +1760,147 @@ def init_templates(defaults, pool="personal", *args, **kwargs):
         if new_cl != cur_cl:
             set_template("clash", new_cl, pool=p_clean)
     return res
+
+
+# === v4.0 多企业多租户模型层透明桥接 ===
+import tenants_store as _ts
+
+_v40_orig_init_db = init_db
+def init_db():
+    _v40_orig_init_db()
+    _ts.init_multi_tenant_db()
+
+_v40_orig_enrich = _enrich_tokens
+def _enrich_tokens(toks, conn, policy):
+    return _ts.enrich_tokens_multi(toks, conn, _v40_orig_enrich, policy)
+
+def get_corp_policy(tenant_id=1):
+    return _ts.get_tenant_policy(tenant_id)
+
+def set_corp_policy(patch_data, tenant_id=1, is_super=True):
+    return _ts.set_tenant_policy(patch_data, tid=tenant_id, is_super=is_super)
+
+def get_client_downloads_config(pool="corp", tenant_id=1):
+    return _ts.get_downloads_cfg(pool, tid=tenant_id)
+
+def set_client_downloads_config(pool, data: dict, tenant_id=1):
+    return _ts.set_downloads_cfg(pool, data, tid=tenant_id)
+
+_v40_orig_create_token = create_token
+def create_token(*args, tenant_id=1, **kwargs):
+    tok_s = _v40_orig_create_token(*args, **kwargs)
+    pool = kwargs.get("pool") if "pool" in kwargs else (args[8] if len(args) > 8 else "personal")
+    tid_val = int(tenant_id or 1) if normalize_pool(pool) == "corp" else 0
+    with get_db() as conn:
+        conn.execute("UPDATE tokens SET tenant_id=? WHERE token=?", (tid_val, tok_s))
+    return tok_s
+
+_v40_orig_batch_corp = batch_create_corp_tokens
+def batch_create_corp_tokens(entries, tenant_id=1):
+    created = _v40_orig_batch_corp(entries)
+    tid_val = int(tenant_id or 1)
+    if created:
+        with get_db() as conn:
+            conn.executemany("UPDATE tokens SET tenant_id=? WHERE id=?", [(tid_val, c["id"]) for c in created])
+        for c in created: c["tenant_id"] = tid_val
+    return created
+
+_v40_orig_list_tokens = list_tokens
+def list_tokens(pool=None, tenant_id=None):
+    res = _v40_orig_list_tokens(pool=pool)
+    if tenant_id is not None:
+        return [t for t in res if int(t.get("tenant_id") or 0) == int(tenant_id)]
+    return res
+
+_v40_orig_record_traffic = record_agent_traffic
+def record_agent_traffic(source_id, stats, host="", *args, **kwargs):
+    res = _v40_orig_record_traffic(source_id, stats, host=host, *args, **kwargs)
+    srv_host, day = res.get("host") or "", res.get("day") or ""
+    if srv_host and day and stats:
+        with get_db() as conn:
+            tid_map = {r["id"]: int(r["tenant_id"] or 1) for r in conn.execute("SELECT id, tenant_id FROM tokens WHERE pool='corp'").fetchall()}
+            for it in (stats or []):
+                if not isinstance(it, dict): continue
+                tk_id = int(it.get("token_id") or 0)
+                ub, db = max(0, int(it.get("up") or 0)), max(0, int(it.get("down") or 0))
+                if tk_id in tid_map and (ub > 0 or db > 0):
+                    conn.execute(
+                        """INSERT INTO server_tenant_traffic_daily (host, tenant_id, day, up_bytes, down_bytes, updated_at)
+                           VALUES (?,?,?,?,?,CURRENT_TIMESTAMP)
+                           ON CONFLICT(host, tenant_id, day) DO UPDATE SET
+                             up_bytes=server_tenant_traffic_daily.up_bytes+excluded.up_bytes,
+                             down_bytes=server_tenant_traffic_daily.down_bytes+excluded.down_bytes, updated_at=CURRENT_TIMESTAMP""",
+                        (srv_host, tid_map[tk_id], day, ub, db),
+                    )
+    return res
+
+_v40_orig_list_server_billing = list_server_billing
+def list_server_billing(pool=None, today_override=None, role="super", tenant_id=1):
+    return _ts.list_server_billing_v40(pool=pool, role=role, tid=tenant_id, today_override=today_override)
+
+_v40_orig_rotate_uuids = rotate_corp_uuids
+def rotate_corp_uuids(grace_hours=None, token_id=None, tenant_id=None):
+    if token_id is not None or tenant_id is None:
+        return _v40_orig_rotate_uuids(grace_hours=grace_hours, token_id=token_id)
+    tid = int(tenant_id)
+    tpol = get_corp_policy(tid)
+    gh = tpol.get("rotate_grace_hours", 48) if grace_hours is None else int(grace_hours)
+    cnt = 0
+    with get_db() as conn:
+        ids = [r["id"] for r in conn.execute("SELECT id FROM tokens WHERE pool='corp' AND tenant_id=? AND enabled=1", (tid,)).fetchall()]
+    for i in ids:
+        r = _v40_orig_rotate_uuids(grace_hours=gh, token_id=i)
+        cnt += int(r.get("rotated_count") or 0)
+    return {"rotated_count": cnt, "grace_hours": gh}
+
+_v40_orig_ranking = list_corp_traffic_ranking
+def list_corp_traffic_ranking(day=None, limit=50, tenant_id=None):
+    res = _v40_orig_ranking(day=day, limit=500)
+    if tenant_id is not None:
+        tid = int(tenant_id)
+        allowed_ids = {t["id"] for t in list_tokens(pool="corp", tenant_id=tid)}
+        tpol = get_corp_policy(tid)
+        tn = _ts.get_tenant(tid)
+        ah = tn["allowed_hosts"] if tn else {}
+        rk = []
+        for r in res["ranking"]:
+            if r["token_id"] not in allowed_ids: continue
+            eq = effective_daily_quota_gb(r, tpol)
+            er = effective_throttle_rate(r, tpol)
+            d_thr = bool(eq > 0 and r["total_bytes"] >= int(eq * (1024 ** 3)))
+            m_thr = bool(tn and tn["month_throttled"])
+            r["effective_quota_gb"] = eq
+            r["throttled"] = bool(d_thr or m_thr)
+            r["effective_throttle_rate"] = _ts.stricter_rate(er, tn["over_throttle_rate"]) if (d_thr and m_thr) else ((tn["over_throttle_rate"] or "2mbps") if m_thr else er)
+            rk.append(r)
+        res["ranking"] = rk[:int(limit)]
+        res["agents"] = [a for a in res["agents"] if (a.get("host") or a["source_id"].split(":")[0]) in ah]
+    else:
+        res["ranking"] = res["ranking"][:int(limit)]
+    return res
+
+maybe_auto_rotate_corp_uuids = _ts.maybe_auto_rotate_all_tenants
+
+
+def _v40_auto_rotate():
+    import uuid as _uuid
+    rotated = 0
+    for tn in _ts.list_tenants():
+        tid = int(tn["id"])
+        pol = get_corp_policy(tid)
+        days = int(pol.get("auto_rotate_days") or 0)
+        if days <= 0: continue
+        gh = max(0, min(168, int(pol.get("rotate_grace_hours", 48))))
+        vu = (datetime.now(timezone.utc) + timedelta(hours=gh)).strftime("%Y-%m-%d %H:%M:%S") if gh > 0 else ""
+        with get_db() as conn:
+            due = conn.execute("SELECT id, client_uuid FROM tokens WHERE pool='corp' AND tenant_id=? AND enabled=1 AND COALESCE(uuid_rotated_at,'')!='' AND uuid_rotated_at<=datetime('now',?)", (tid, f"-{days} days")).fetchall()
+            if not due: continue
+            conn.execute("BEGIN IMMEDIATE")
+            for r in due:
+                ou, nu = (r["client_uuid"] or "").strip(), str(_uuid.uuid4())
+                pu = ou if (gh > 0 and ou) else ""
+                conn.execute("UPDATE tokens SET client_uuid=?, prev_client_uuid=?, prev_uuid_invalid_after=?, uuid_rotated_at=CURRENT_TIMESTAMP WHERE id=?", (nu, pu, vu if pu else "", r["id"]))
+                rotated += 1
+    return rotated
+
+maybe_auto_rotate_corp_uuids = _v40_auto_rotate

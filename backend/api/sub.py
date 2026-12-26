@@ -7,7 +7,8 @@ from urllib.parse import quote as url_quote
 from flask import Blueprint, request, Response, jsonify
 
 import models
-from auth import admin_required
+from auth import admin_required, is_super_admin, current_tenant_id
+import tenants_store
 from guide_page import is_browser_guide_request, render_guide_html
 from generators import base64_uri, clash, loon, quanx, common, shadowrocket, singbox
 
@@ -156,7 +157,7 @@ def build_subscription(nodes, target, pool="personal", tok=None, corp_policy=Non
 
 def resolve_nodes(tok, include_override=None, exclude_override=None):
     pool = models.normalize_pool((tok or {}).get("pool"))
-    nodes = models.list_nodes(only_enabled=True, pool=pool)
+    nodes = tenants_store.list_nodes_for_tenant(int((tok or {}).get("tenant_id") or 1), only_enabled=True) if pool == "corp" else models.list_nodes(only_enabled=True, pool=pool)
     nodes = common.bind_nodes_for_token(nodes, tok)
     nodes = common.filter_nodes_for_token(nodes, tok)
     include = include_override if include_override is not None else tok.get("include_regex", "")
@@ -187,7 +188,11 @@ def _serve_guide(tok, status):
     if status not in ("ok", "expired"):
         return Response("subscription not found", status=404)
     is_corp_tok = ((tok or {}).get("pool") == "corp")
-    policy = dict(models.get_corp_policy()) if is_corp_tok else models.get_client_downloads_config("personal")
+    tid = int((tok or {}).get("tenant_id") or 1) if is_corp_tok else 0
+    tn = tenants_store.get_tenant(tid) if is_corp_tok else None
+    if is_corp_tok and (not tn or not tn.get("enabled")):
+        return Response("subscription not found", status=404)
+    policy = dict(models.get_corp_policy(tid)) if is_corp_tok else models.get_client_downloads_config("personal")
     base_url = (policy.get("corp_sub_base_url") if policy else "") or request.url_root
     nodes = resolve_nodes(tok) if status == "ok" else []
     counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "loon", "quanx", "shadowrocket", "v2ray", "nekobox")}
@@ -225,7 +230,11 @@ def subscribe(token, forced_target=None):
     if forced_target is None and is_browser_guide_request(request):
         return _serve_guide(tok, status)
     pool = models.normalize_pool((tok or {}).get("pool"))
-    corp_policy = models.get_corp_policy() if pool == "corp" else None
+    tid = int((tok or {}).get("tenant_id") or 1) if pool == "corp" else 0
+    tn = tenants_store.get_tenant(tid) if pool == "corp" else None
+    if pool == "corp" and tok and (not tn or not tn.get("enabled")):
+        return Response("subscription not found", status=404)
+    corp_policy = models.get_corp_policy(tid) if pool == "corp" else None
 
     if status == "expired":
         target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
@@ -236,6 +245,10 @@ def subscribe(token, forced_target=None):
     if status != "ok":
         return Response("subscription not found", status=404)
 
+    if pool == "corp" and tok.get("tenant_paused"):
+        target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
+        hint = [{**dict(common.PLACEHOLDER_NODE), "name": "企业本月流量已达上限-请联系管理员"}]
+        return Response(build_subscription_raw(hint, target, pool=pool, tok=tok, corp_policy=corp_policy), content_type=CONTENT_TYPE)
     if pool == "corp" and corp_policy.get("ip_over_action") == "pause" and tok.get("ip_over"):
         target = normalize_target(forced_target or request.args.get("target") or detect_target(request.headers.get("User-Agent")))
         hint = [dict(common.PLACEHOLDER_NODE)]
@@ -282,7 +295,9 @@ def subscribe(token, forced_target=None):
     guide_base = ((corp_policy or {}).get("corp_sub_base_url") if pool == "corp" else "") or request.url_root
     resp.headers["Profile-Web-Page-Url"] = f"{guide_base.rstrip('/')}/sub/{tok['token']}/guide"
     label = (tok.get("label") or "sub").strip()
-    resp.headers["Profile-Title"] = "base64:" + base64.b64encode(label.encode("utf-8")).decode("ascii")
+    b_title = ((corp_policy or {}).get("brand_title") or "").strip() if pool == "corp" else ""
+    p_title = f"{b_title} · {label}" if b_title else label
+    resp.headers["Profile-Title"] = "base64:" + base64.b64encode(p_title.encode("utf-8")).decode("ascii")
     if target in TARGET_FILE_EXT:
         fext = TARGET_FILE_EXT[target]
         resp.headers["Content-Disposition"] = 'attachment; filename="sub.' + fext + '"; filename*=UTF-8\'\'' + url_quote(label) + '.' + fext
@@ -306,26 +321,22 @@ def sub_info(token):
 def admin_preview():
     data = request.get_json(force=True) or {}
     target = normalize_target(data.get("target"))
-    include = data.get("include", "")
-    exclude = data.get("exclude", "")
-    pool = models.normalize_pool(data.get("pool"))
-
+    include, exclude = data.get("include", ""), data.get("exclude", "")
+    req_tid = current_tenant_id(request)
+    pool = "corp" if not is_super_admin() else models.normalize_pool(data.get("pool"))
     if data.get("token"):
         tok = models.get_token(data["token"])
-        if not tok:
-            return jsonify({"error": "token 不存在"}), 404
+        if not tok: return jsonify({"error": "token 不存在"}), 404
+        if not is_super_admin() and (tok.get("pool") != "corp" or int(tok.get("tenant_id") or 1) != req_tid):
+            return jsonify({"error": "无权预览其他空间的令牌"}), 403
         pool = tok["pool"]
         nodes = resolve_nodes(tok, include or None, exclude or None)
     else:
-        tok = {
-            "pool": pool,
-            "node_filter": data.get("node_filter", []),
-            "region_filter": data.get("region_filter", []),
-            "include_regex": "", "exclude_regex": "",
-        }
+        tok = {"pool": pool, "tenant_id": req_tid if pool == "corp" else 0, "node_filter": data.get("node_filter", []),
+               "region_filter": data.get("region_filter", []), "include_regex": "", "exclude_regex": ""}
         nodes = resolve_nodes(tok, include or None, exclude or None)
-
-    corp_policy = models.get_corp_policy() if pool == "corp" else None
+    tid = int((tok or {}).get("tenant_id") or req_tid or 1) if pool == "corp" else 0
+    corp_policy = models.get_corp_policy(tid) if pool == "corp" else None
     body = build_subscription(nodes, target, pool=pool, tok=tok, corp_policy=corp_policy)
     counts = {t: len(common.filter_nodes_for_client(nodes, t)) for t in ("clash", "singbox", "v2ray", "loon", "quanx", "shadowrocket")}
     preview = body if len(body) < 25000 else (body[:25000] + "\n...(预览截断, 完整内容见订阅URL)")

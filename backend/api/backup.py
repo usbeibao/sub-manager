@@ -8,7 +8,7 @@ from datetime import datetime
 from flask import Blueprint, request, jsonify, send_file
 import models
 from db_tools import snapshot, validate
-from auth import admin_required
+from auth import super_admin_required as admin_required
 
 bp = Blueprint("backup", __name__)
 

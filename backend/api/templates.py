@@ -2,7 +2,7 @@
 from flask import Blueprint, request, jsonify
 
 import models
-from auth import admin_required
+from auth import super_admin_required as admin_required
 from template_safety import sanitize_template
 
 bp = Blueprint("templates", __name__)
